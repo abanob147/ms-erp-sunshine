@@ -2891,4 +2891,30 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
  });
 })();
 </script>
+
+<script>
+(function(){
+ function applyPurchaseReturnsMenuVisibility(){
+   const rep=window.currentSalesRep || (typeof currentSalesRep!=='undefined' ? currentSalesRep : null);
+   const btn=document.getElementById('sunshinePurchaseReturnsNav');
+   if(btn) btn.style.display=rep?'none':'';
+   // Also cover any pre-existing/static menu entry with the same label.
+   const nav=document.getElementById('nav');
+   if(nav){
+     [...nav.querySelectorAll('button,a')].forEach(el=>{
+       if(el.id==='sunshinePurchaseReturnsNav')return;
+       if((el.textContent||'').includes('مرتجعات المشتريات')){
+         el.style.display=rep?'none':'';
+       }
+     });
+   }
+ }
+ document.addEventListener('DOMContentLoaded',()=>{
+   applyPurchaseReturnsMenuVisibility();
+   const nav=document.getElementById('nav');
+   if(nav)new MutationObserver(applyPurchaseReturnsMenuVisibility).observe(nav,{childList:true,subtree:true});
+   setInterval(applyPurchaseReturnsMenuVisibility,1000);
+ });
+})();
+</script>
 </body></html>

@@ -128,9 +128,9 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <p class="muted">تظهر قائمة عملائك المسجلين فقط. حدّث موقعك أثناء وجودك عند العميل؛ زر «تمت الزيارة» لا يظهر إلا داخل نطاق 100 متر من موقع العميل المسجل.</p>
 <div class="invoice-actions"><button type="button" onclick="repVisitsUpdateLocation()">تحديث موقعي الحالي</button><button type="button" class="secondary" onclick="repVisitsLoad()">تحديث قائمة العملاء</button></div>
 <p id="repVisitsLocationStatus" class="msg" aria-live="polite">لم يتم تحديد موقعك بعد.</p>
-<div class="scroll"><table><thead><tr><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>المسافة التقريبية</th><th>حالة الزيارة</th><th>الإجراء</th></tr></thead><tbody id="repVisitsCustomerRows"><tr><td colspan="6">جارٍ تحميل العملاء...</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>المسافة التقريبية</th><th>نتيجة الزيارة</th><th>تفاصيل إضافية</th><th>الإجراء</th></tr></thead><tbody id="repVisitsCustomerRows"><tr><td colspan="7">جارٍ تحميل العملاء...</td></tr></tbody></table></div>
 <h5 style="margin-top:18px">كشف زياراتي</h5>
-<div class="scroll"><table><thead><tr><th>التاريخ والوقت</th><th>العميل</th><th>المسافة وقت الزيارة</th><th>دقة الموقع</th><th>الموقع المسجل</th></tr></thead><tbody id="repVisitsLedgerRows"><tr><td colspan="5">جارٍ تحميل سجل الزيارات...</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>التاريخ والوقت</th><th>العميل</th><th>نتيجة الزيارة</th><th>التفاصيل</th><th>المسافة وقت الزيارة</th><th>دقة الموقع</th><th>الموقع المسجل</th></tr></thead><tbody id="repVisitsLedgerRows"><tr><td colspan="7">جارٍ تحميل سجل الزيارات...</td></tr></tbody></table></div>
 </div></div>
 </main></div></section></div>
 <script>
@@ -347,15 +347,18 @@ async function repVisitsLoad(){
 function repVisitsRenderCustomers(){
  const host=$('repVisitsCustomerRows');if(!host)return;
  const rows=window.repVisitsCustomers||[],isAdmin=role==='admin';
+ const outcomes=[['visited','تمت الزيارة'],['closed','المحل مغلق'],['not_present','العميل غير موجود'],['refused','رفض التعامل'],['postponed','طلب تأجيل الزيارة'],['wrong_address','العنوان غير صحيح'],['other','أخرى']];
  host.innerHTML=rows.map(c=>{
    const hasCoords=c.location_latitude!==null&&c.location_latitude!==undefined&&c.location_longitude!==null&&c.location_longitude!==undefined&&Number.isFinite(Number(c.location_latitude))&&Number.isFinite(Number(c.location_longitude));
    const d=hasCoords&&repVisitsCurrentPosition?repVisitsDistanceMeters(repVisitsCurrentPosition.latitude,repVisitsCurrentPosition.longitude,Number(c.location_latitude),Number(c.location_longitude)):null;
    const inside=Number.isFinite(d)&&d<=REP_VISIT_RADIUS_METERS;
    const dist=Number.isFinite(d)?repVisitsFormatDistance(d):hasCoords?'الموقع مسجل':'لا يوجد موقع مسجل';
    const repName=salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—';
-   const action=isAdmin?esc(repName):(inside?`<button type="button" style="background:#168b55" onclick="repVisitsMark('${String(c.id)}')">تمت الزيارة</button>`:hasCoords?'<span class="muted">زر الزيارة غير متاح خارج النطاق</span>':'<span class="muted">سجّل موقع العميل أولاً</span>');
-   return `<tr><td>${esc(c.name||'')}</td><td>${esc(c.phone||'—')}</td><td>${esc(c.address||'—')}</td><td>${dist}</td><td>${isAdmin?repName:(inside?'<span style="color:#168b55;font-weight:800">داخل نطاق العميل</span>':'—')}</td><td>${action}</td></tr>`;
- }).join('')||'<tr><td colspan="6">لا يوجد عملاء مرتبطون بهذا الاختيار.</td></tr>';
+   const resultControl=isAdmin?esc(repName):`<select id="repVisitOutcome_${String(c.id)}" style="min-width:145px">${outcomes.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>`;
+   const details=isAdmin?'—':`<input id="repVisitNotes_${String(c.id)}" placeholder="اكتب تفاصيل الزيارة" style="min-width:150px">`;
+   const action=isAdmin?'—':(inside?`<button type="button" style="background:#168b55" onclick="repVisitsMark('${String(c.id)}')">حفظ نتيجة الزيارة</button>`:hasCoords?'<span class="muted">خارج نطاق الزيارة</span>':'<span class="muted">سجّل موقع العميل أولاً</span>');
+   return `<tr><td>${esc(c.name||'')}</td><td>${esc(c.phone||'—')}</td><td>${esc(c.address||'—')}</td><td>${dist}</td><td>${resultControl}</td><td>${details}</td><td>${action}</td></tr>`;
+ }).join('')||'<tr><td colspan="7">لا يوجد عملاء مرتبطون بهذا الاختيار.</td></tr>';
 }
 async function repVisitsMark(customerId){
  if(!currentSalesRep||!repVisitsCurrentPosition){alert('حدّث موقعك الحالي أولاً.');return}
@@ -363,31 +366,38 @@ async function repVisitsMark(customerId){
  if(!customer){alert('العميل غير موجود في قائمة عملائك.');return}
  if(customer.location_latitude===null||customer.location_longitude===null){alert('لا يوجد موقع جغرافي محفوظ لهذا العميل.');return}
  const distance=repVisitsDistanceMeters(repVisitsCurrentPosition.latitude,repVisitsCurrentPosition.longitude,Number(customer.location_latitude),Number(customer.location_longitude));
- if(distance>REP_VISIT_RADIUS_METERS){alert('أنت خارج نطاق العميل. لا يمكن تسجيل الزيارة.');repVisitsRenderCustomers();return}
- if(!confirm('تأكيد تسجيل زيارة العميل «'+customer.name+'»؟'))return;
- const {data,error}=await sb.rpc('sunshine_record_rep_customer_visit',{
+ if(distance>REP_VISIT_RADIUS_METERS){alert('أنت خارج نطاق العميل. لا يمكن تسجيل نتيجة الزيارة.');repVisitsRenderCustomers();return}
+ const outcome=$('repVisitOutcome_'+customerId)?.value||'visited';
+ const notes=$('repVisitNotes_'+customerId)?.value.trim()||'';
+ const labels={visited:'تمت الزيارة',closed:'المحل مغلق',not_present:'العميل غير موجود',refused:'رفض التعامل',postponed:'طلب تأجيل الزيارة',wrong_address:'العنوان غير صحيح',other:'أخرى'};
+ if(outcome==='other'&&!notes){alert('اكتب تفاصيل سبب الزيارة في خانة التفاصيل عند اختيار «أخرى».');return}
+ if(!confirm('تأكيد تسجيل نتيجة «'+labels[outcome]+'» للعميل «'+customer.name+'»؟'))return;
+ const {data,error}=await sb.rpc('sunshine_record_rep_customer_visit_result',{
    p_customer_id:Number(customerId),
    p_latitude:repVisitsCurrentPosition.latitude,
    p_longitude:repVisitsCurrentPosition.longitude,
-   p_accuracy_m:repVisitsCurrentPosition.accuracy
+   p_accuracy_m:repVisitsCurrentPosition.accuracy,
+   p_outcome:outcome,
+   p_notes:notes||null
  });
- if(error){alert('تعذر تسجيل الزيارة: '+error.message+' — تأكد من تشغيل ملف SQL الخاص بالزيارات.');return}
- alert('تم تسجيل زيارة العميل بنجاح.');
+ if(error){alert('تعذر تسجيل نتيجة الزيارة: '+error.message+' — شغّل ملف SQL المرفق أولاً.');return}
+ alert('تم تسجيل نتيجة الزيارة بنجاح: '+labels[outcome]);
  await repVisitsLoadLedger();
 }
 async function repVisitsLoadLedger(){
  const host=$('repVisitsLedgerRows'),isAdmin=role==='admin';
  if(!host||(!currentSalesRep&&!isAdmin)||!sb)return;
- host.innerHTML='<tr><td colspan="5">جارٍ تحميل سجل الزيارات...</td></tr>';
- let q=sb.from('rep_customer_visits').select('id,sales_rep_id,customer_id,visited_at,distance_m,accuracy_m,latitude,longitude').order('visited_at',{ascending:false}).limit(1000);
+ host.innerHTML='<tr><td colspan="7">جارٍ تحميل سجل الزيارات...</td></tr>';
+ let q=sb.from('rep_customer_visits').select('id,sales_rep_id,customer_id,visited_at,distance_m,accuracy_m,latitude,longitude,outcome,notes').order('visited_at',{ascending:false}).limit(1000);
  if(currentSalesRep)q=q.eq('sales_rep_id',currentSalesRep.id);
  else if($('repVisitsAdminRepSelect')?.value)q=q.eq('sales_rep_id',Number($('repVisitsAdminRepSelect').value));
  const {data,error}=await q;
- if(error){host.innerHTML=`<tr><td colspan="5">تعذر تحميل سجل الزيارات: ${esc(error.message)} — تأكد من صلاحيات قراءة الأرشيف.</td></tr>`;return}
+ if(error){host.innerHTML=`<tr><td colspan="7">تعذر تحميل سجل الزيارات: ${esc(error.message)} — شغّل SQL الخاص بتفاصيل الزيارة.</td></tr>`;return}
  const ids=[...new Set((data||[]).map(x=>x.customer_id))];let names=new Map();
  if(ids.length){const q2=await sb.from('customers').select('id,name').in('id',ids);if(!q2.error)names=new Map((q2.data||[]).map(c=>[String(c.id),c.name]));}
  const reps=new Map(salesRepsCache.map(r=>[String(r.id),r.name]));
- host.innerHTML=(data||[]).map(v=>`<tr><td>${esc(new Date(v.visited_at).toLocaleString('ar-EG'))}</td><td>${esc(names.get(String(v.customer_id))||('عميل #'+v.customer_id))}${isAdmin?' — '+esc(reps.get(String(v.sales_rep_id))||'مندوب'):''}</td><td>${repVisitsFormatDistance(Number(v.distance_m||0))}</td><td>${Math.round(Number(v.accuracy_m||0))} متر</td><td><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(v.latitude+','+v.longitude)}">فتح الموقع</a></td></tr>`).join('')||'<tr><td colspan="5">لا توجد زيارات مسجلة حتى الآن.</td></tr>';
+ const labels={visited:'تمت الزيارة',closed:'المحل مغلق',not_present:'العميل غير موجود',refused:'رفض التعامل',postponed:'طلب تأجيل الزيارة',wrong_address:'العنوان غير صحيح',other:'أخرى'};
+ host.innerHTML=(data||[]).map(v=>`<tr><td>${esc(new Date(v.visited_at).toLocaleString('ar-EG'))}</td><td>${esc(names.get(String(v.customer_id))||('عميل #'+v.customer_id))}${isAdmin?' — '+esc(reps.get(String(v.sales_rep_id))||'مندوب'):''}</td><td>${esc(labels[v.outcome||'visited']||v.outcome||'تمت الزيارة')}</td><td>${esc(v.notes||'—')}</td><td>${repVisitsFormatDistance(Number(v.distance_m||0))}</td><td>${Math.round(Number(v.accuracy_m||0))} متر</td><td><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(v.latitude+','+v.longitude)}">فتح الموقع</a></td></tr>`).join('')||'<tr><td colspan="7">لا توجد زيارات مسجلة حتى الآن.</td></tr>';
 }
 async function loadRepCollections(){
  if(!sb)return;

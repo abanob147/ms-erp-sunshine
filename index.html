@@ -2693,20 +2693,22 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 (function(){
  function mountRepReturnsPage(){
   var section=document.getElementById('repReturnRequestSection');
-  if(!section || document.getElementById('rep-returns')) return;
-  var page=document.createElement('section');
-  page.id='rep-returns';
-  page.className='hidden';
-  var main=document.querySelector('main');
-  var collections=document.getElementById('rep-collections');
-  if(collections && collections.parentNode){
-   collections.parentNode.insertBefore(page, collections.nextSibling);
-  }else if(main){
-   main.appendChild(page);
-  }else{
-   return;
+  if(!section) return;
+  var page=document.getElementById('rep-returns');
+  if(!page){
+   page=document.createElement('section');
+   page.id='rep-returns';
+   page.className='hidden';
+   var collections=document.getElementById('rep-collections');
+   if(collections && collections.parentNode){
+    collections.parentNode.insertBefore(page,collections.nextSibling);
+   }else{
+    var main=document.querySelector('main');
+    if(!main) return;
+    main.appendChild(page);
+   }
   }
-  page.appendChild(section);
+  if(section.parentElement!==page) page.appendChild(section);
   section.classList.remove('hidden');
  }
  if(document.readyState==='loading'){

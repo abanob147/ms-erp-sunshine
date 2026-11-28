@@ -280,12 +280,13 @@ async function loadRepCollections(){
  const form=$('repCollectionSubmit');if(form){form.classList.toggle('hidden',!currentSalesRep);}
  const ownStatement=$('repOwnStatementSection');if(ownStatement)ownStatement.classList.toggle('hidden',!currentSalesRep);
  if(currentSalesRep){
+   const customerStatementSection=$('repCustomerStatementSection');if(customerStatementSection)customerStatementSection.classList.remove('hidden');
    const sel=$('repCollectionCustomer');
    if(sel){const old=sel.value;sel.innerHTML='<option value="">اختر العميل</option>'+customersCache.map(c=>`<option value="${c.id}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('');if(old)sel.value=old;}
-   const customerStatementSection=$('repCustomerStatementSection');if(customerStatementSection)customerStatementSection.classList.remove('hidden');
    const ownCustomers=customersCache.filter(c=>String(c.sales_rep_id)===String(currentSalesRep.id));
    const customerStatementSelect=$('repCustomerStatementSelect');
-   if(customerStatementSelect){const oldCustomer=customerStatementSelect.value;customerStatementSelect.innerHTML='<option value="">اختر أحد عملائك</option>'+ownCustomers.map(c=>`<option value="${c.id}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('');if(ownCustomers.some(c=>String(c.id)===String(oldCustomer)))customerStatementSelect.value=oldCustomer;}
+   if(customerStatementSelect){const oldCustomer=customerStatementSelect.value;customerStatementSelect.innerHTML='<option value="">'+(ownCustomers.length?'اختر أحد عملائك':'لا يوجد عملاء مرتبطون بحسابك')+'</option>'+ownCustomers.map(c=>`<option value="${c.id}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('');if(ownCustomers.some(c=>String(c.id)===String(oldCustomer)))customerStatementSelect.value=oldCustomer;}
+   if(!ownCustomers.length)msg('repCustomerStatementMsg','لا يوجد عملاء مربوطون بهذا المندوب. راجع حقل تابع لمندوب في صفحة العملاء من حساب المدير.',false);
    if($('repCollectionDate')&&!$('repCollectionDate').value)$('repCollectionDate').value=new Date().toISOString().slice(0,10);
  }
  const host=$('repCollectionRows');if(host)host.innerHTML='<tr><td colspan="7">جارٍ تحميل التحصيلات...</td></tr>';
@@ -302,7 +303,7 @@ async function loadRepCollections(){
  }
  const repMap=new Map([...(allReps||[]),...salesRepsCache].map(r=>[String(r.id),r.name]));
  const customerMap=new Map(customersCache.map(c=>[String(c.id),c.name]));
- const rows=data||[];
+ const rows=(data||[]).filter(r=>!currentSalesRep||String(r.sales_rep_id)===String(currentSalesRep.id));
  if(host)host.innerHTML=rows.map(r=>{
    const mine=currentSalesRep&&String(currentSalesRep.id)===String(r.sales_rep_id);
    const canApprove=role==='admin'||(role==='employee'&&!currentSalesRep);
@@ -424,7 +425,7 @@ async function enterApp(){
  $('shipmentBell')?.classList.toggle('hidden',role!=='admin');
  document.querySelectorAll('[data-admin="1"]').forEach(b=>b.classList.toggle('hidden',role!=='admin'));
  document.querySelectorAll('[data-cost-only]').forEach(n=>n.classList.toggle('hidden',role!=='admin'));
- await loadWarehouses();await loadCustomers();await loadSalesReps();await loadItems();
+ await loadWarehouses();await loadSalesReps();await loadCustomers();await loadItems();
  const isRep=!!currentSalesRep;
  $('who').textContent=user.email+' ('+(role==='admin'?'مدير':isRep?'مندوب':'موظف شركة')+')';
  applyAccountNavigation(isRep);
@@ -558,7 +559,7 @@ function printRepCustodyPDF(){
  w.document.close();
 }
 function refreshInvoiceItemLists(){document.querySelectorAll('.invoice-product').forEach(sel=>{const old=sel.value;sel.innerHTML='<option value="">-- اختر صنفًا مسعّرًا من المخزون --</option>'+itemsCache.map((x,i)=>({x,i})).filter(v=>itemHasApprovedPrices(v.x)).map(({x,i})=>`<option value="${i}">${esc(x.name)}${x.sku?' - '+esc(x.sku):''}</option>`).join('');if(old!=='')sel.value=old})}
-async function loadCustomers(){refreshCustomerRepOptions();if(!sb)return;const {data,error}=await sb.from('customers').select('*').order('name');if(error){customersCache=[];$('custrows').innerHTML='<tr><td colspan="5">تعذر تحميل العملاء: '+esc(error.message)+' — تأكد من وجود جدول العملاء.</td></tr>';$('customerSelect').innerHTML='<option value="">-- لا توجد قائمة عملاء متاحة --</option>';return}customersCache=(data||[]).filter(c=>c.customer_type!=='sales_rep');$('custrows').innerHTML=customersCache.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'')}</td><td>${esc(c.address||'')}</td><td>${esc(salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—')}</td><td>${role==='admin'?`<button type="button" style="background:#a11" onclick="deleteCustomer('${String(c.id)}')">حذف نهائي</button>`:''} <button type="button" style="background:#168b55" onclick="chatWhatsAppForCustomer('${String(c.id)}')">واتساب</button></td></tr>`).join('');$('customerSelect').innerHTML='<option value="">-- اختر العميل --</option>'+customersCache.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('')}
+async function loadCustomers(){refreshCustomerRepOptions();if(!sb)return;const {data,error}=await sb.from('customers').select('*').order('name');if(error){customersCache=[];$('custrows').innerHTML='<tr><td colspan="5">تعذر تحميل العملاء: '+esc(error.message)+' — تأكد من وجود جدول العملاء.</td></tr>';$('customerSelect').innerHTML='<option value="">-- لا توجد قائمة عملاء متاحة --</option>';return}customersCache=(data||[]).filter(c=>c.customer_type!=='sales_rep'&&(!currentSalesRep||String(c.sales_rep_id)===String(currentSalesRep.id)));$('custrows').innerHTML=customersCache.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'')}</td><td>${esc(c.address||'')}</td><td>${esc(salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—')}</td><td>${role==='admin'?`<button type="button" style="background:#a11" onclick="deleteCustomer('${String(c.id)}')">حذف نهائي</button>`:''} <button type="button" style="background:#168b55" onclick="chatWhatsAppForCustomer('${String(c.id)}')">واتساب</button></td></tr>`).join('');$('customerSelect').innerHTML='<option value="">-- اختر العميل --</option>'+customersCache.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('')}
 
 function refreshCustomerRepOptions(){
  const sel=$('custSalesRep');if(!sel)return;

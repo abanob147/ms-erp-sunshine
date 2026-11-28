@@ -569,39 +569,27 @@ function renderItemsTable(){
    return `<tr><td>${esc(x.sku||'')}</td><td>${esc(x.item_code||'')}</td><td>${esc(x.name)} ${pending?'<span class="pending-price">ينتظر التسعير</span>':''}</td><td>${esc(location||'غير محدد')}</td><td>${esc(x.unit||'')}</td>${role==='admin'?`<td>${Number(x.purchase_price||0).toLocaleString('ar-EG')}</td>`:''}<td>${priced?Number(x.sale_price||0).toLocaleString('ar-EG'):'—'}</td><td>${qty.toLocaleString('ar-EG')}</td>${role==='admin'?`<td><button type="button" class="secondary" onclick="editItem('${String(x.id)}')">تعديل / تسعير</button> <button type="button" style="background:#a11" onclick="deleteItem('${String(x.id)}')">حذف</button></td>`:''}</tr>`;
  }).join('');
 }
-function printInventorySummary(){
+
+async function printInventorySummary(){
  if(!itemsCache.length){alert('لا توجد أصناف محملة للطباعة. حدّث قائمة المخزون أولًا.');return}
- const w=window.open('','_blank','width=1000,height=750');
+ if(!sb){alert('اتصال قاعدة البيانات غير متاح.');return}
+ // مصدر الرصيد الصحيح هو جدول أرصدة كل مخزن، وليس items.current_quantity
+ // لأنه حقل إجمالي/قديم وقد لا يتزامن مع التحويلات والمرتجعات بين المخازن.
+ const {data:balances,error}=await sb.from('item_warehouse_stock')
+   .select('item_id,warehouse_id,quantity');
+ if(error){alert('تعذر قراءة أرصدة المخازن الفعلية: '+error.message);return}
+ const qtyByItem=new Map();
+ (balances||[]).forEach(b=>{
+   const key=String(b.item_id);
+   qtyByItem.set(key,(qtyByItem.get(key)||0)+Number(b.quantity||0));
+ });
+ const stockOf=x=>qtyByItem.get(String(x.id))||0;
+ const w=window.open('','_blank','width=1100,height=800');
  if(!w){alert('اسمح بفتح النوافذ المنبثقة من المتصفح ثم أعد المحاولة.');return}
  const escPrint=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const rows=itemsCache.map((x,i)=>`<tr><td>${i+1}</td><td>${escPrint(x.sku||'')}</td><td>${escPrint(x.item_code||'')}</td><td>${escPrint(x.name||'')}</td><td>${escPrint(x.unit||'')}</td><td>${Number(x.sale_price||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>${itemCurrentStock(x).toLocaleString('ar-EG')}</td></tr>`).join('');
- const totalQty=itemsCache.reduce((sum,x)=>sum+itemCurrentStock(x),0);
- w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف إجمالي المخزون - صن شاين</title><style>body{font-family:Arial,Tahoma,sans-serif;padding:24px;color:#202438}h2{color:#a90d58;margin:0 0 8px}.meta{margin:8px 0 18px;color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:9px;text-align:right;font-size:13px}th{background:#fff0f6}.total{margin-top:16px;padding:12px;border:1px solid #aaa;font-weight:bold}@media print{button{display:none}body{padding:0}}</style></head><body><h2>صن شاين للاستيراد والتصدير</h2><h3>كشف إجمالي المخزون</h3><div class="meta">تاريخ الطباعة: ${escPrint(new Date().toLocaleString('ar-EG'))} — عدد الأصناف: ${itemsCache.length}</div><table><thead><tr><th>م</th><th>كود الصنف</th><th>الكود الإضافي</th><th>اسم الصنف</th><th>الوحدة</th><th>سعر البيع (جنيه)</th><th>الرصيد بالمخزون</th></tr></thead><tbody>${rows}</tbody></table><div class="total">إجمالي الكميات المسجلة: ${totalQty.toLocaleString('ar-EG')}</div><p>ملاحظة: هذا الكشف لا يعرض إجمالي قيمة البضاعة بالمخزون.</p><button onclick="window.print()">طباعة / حفظ PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script>
-<style id="sunshine-global-bold-text">
-/* توحيد وضوح الخط وتعريضه في جميع شاشات النظام */
-body, body * { font-weight: 600 !important; }
-body h1, body h2, body h3, body h4, body h5, body h6,
-body b, body strong, body th, body .finance-stat strong,
-body .pending-price, body .priced-item { font-weight: 800 !important; }
-body label, body button, body nav button, body input, body select, body textarea,
-body td, body p, body small, body .muted, body .msg { font-weight: 600 !important; }
-</style>
-
-</body></html>`);
- w.document.close();
-}
-function printRepCustodyPDF(){
- if(!currentSalesRep||!currentSalesRep.warehouse_id){alert('لا يوجد مخزن عهدة مربوط بحسابك. يرجى مراجعة المدير.');return;}
- const warehouseId=String(currentSalesRep.warehouse_id);
- const warehouse=warehousesCache.find(w=>String(w.id)===warehouseId);
- const stock=warehouseBalancesCache.filter(b=>String(b.warehouse_id)===warehouseId&&Number(b.quantity||0)>0);
- const rows=stock.map(b=>{const item=itemsCache.find(x=>String(x.id)===String(b.item_id));return item?{item,qty:Number(b.quantity||0),price:Number(item.sale_price||0)}:null;}).filter(Boolean);
- if(!rows.length){alert('لا توجد أصناف برصيد في عهدتك للطباعة. حدّث المخزون أولاً.');return;}
- const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const totalQty=rows.reduce((n,r)=>n+r.qty,0),totalValue=rows.reduce((n,r)=>n+r.qty*r.price,0);
- const w=window.open('','_blank','width=1000,height=750');if(!w){alert('اسمح بفتح النوافذ المنبثقة ثم أعد المحاولة.');return;}
- w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف عهدة المندوب</title><style>body{font-family:Arial,Tahoma;padding:24px;color:#202438}h2{color:#a90d58}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #888;padding:9px;text-align:right}th{background:#fff0f6}.total{margin-top:18px;padding:12px;border:1px solid #aaa;font-weight:bold;line-height:2}@media print{button{display:none}body{padding:0}}</style></head><body><h2>صن شاين للاستيراد والتصدير</h2><h3>كشف عهدة المندوب: ${safe(currentSalesRep.name||'')}</h3><p>المخزن: ${safe(warehouse?.name||'مخزن المندوب')} — تاريخ الطباعة: ${safe(new Date().toLocaleString('ar-EG'))}</p><table><thead><tr><th>م</th><th>كود الصنف</th><th>الصنف</th><th>الوحدة</th><th>الكمية بالعهدة</th><th>سعر البيع</th><th>القيمة بسعر البيع</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${safe(r.item.sku||'')}</td><td>${safe(r.item.name||'')}</td><td>${safe(r.item.unit||'')}</td><td>${r.qty.toLocaleString('ar-EG')}</td><td>${r.price.toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>${(r.qty*r.price).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>`).join('')}</tbody></table><div class="total">عدد الأصناف: ${rows.length}<br>إجمالي الكميات في عهدتك فقط: ${totalQty.toLocaleString('ar-EG')}<br>إجمالي قيمة العهدة بسعر البيع: ${totalValue.toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})} جنيه</div><button onclick="window.print()">طباعة / حفظ PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script>
-</body></html>`);
+ const rows=itemsCache.map((x,i)=>`<tr><td>${i+1}</td><td>${escPrint(x.sku||'')}</td><td>${escPrint(x.item_code||'')}</td><td>${escPrint(x.name||'')}</td><td>${escPrint(x.unit||'')}</td><td>${Number(x.sale_price||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>${stockOf(x).toLocaleString('ar-EG')}</td></tr>`).join('');
+ const totalQty=itemsCache.reduce((sum,x)=>sum+stockOf(x),0);
+ w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف إجمالي المخزون - صن شاين</title><style>body{font-family:Arial,Tahoma,sans-serif;padding:24px;color:#202438}h2{color:#a90d58;margin:0 0 8px}.meta{margin:8px 0 18px;color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:9px;text-align:right;font-size:13px}th{background:#fff0f6}.total{margin-top:16px;padding:12px;border:1px solid #aaa;font-weight:bold}@media print{button{display:none}body{padding:0}}</style></head><body><h2>صن شاين للاستيراد والتصدير</h2><h3>كشف إجمالي المخزون</h3><div class="meta">تاريخ الطباعة: ${escPrint(new Date().toLocaleString('ar-EG'))} — عدد الأصناف: ${itemsCache.length}</div><table><thead><tr><th>م</th><th>كود الصنف</th><th>الكود الإضافي</th><th>اسم الصنف</th><th>الوحدة</th><th>سعر البيع (جنيه)</th><th>الرصيد الفعلي بكل المخازن</th></tr></thead><tbody>${rows}</tbody></table><div class="total">إجمالي الكميات الفعلية بكل المخازن: ${totalQty.toLocaleString('ar-EG')}</div><p>تم احتساب الرصيد من جدول أرصدة المخازن item_warehouse_stock، بجمع رصيد كل صنف في جميع المخازن، وليس من الحقل items.current_quantity.</p><button onclick="window.print()">طباعة / حفظ PDF</button></body></html>`);
  w.document.close();
 }
 function refreshInvoiceItemLists(){document.querySelectorAll('.invoice-product').forEach(sel=>{const old=sel.value;sel.innerHTML='<option value="">-- اختر صنفًا مسعّرًا من المخزون --</option>'+itemsCache.map((x,i)=>({x,i})).filter(v=>itemHasApprovedPrices(v.x)).map(({x,i})=>`<option value="${i}">${esc(x.name)}${x.sku?' - '+esc(x.sku):''}</option>`).join('');if(old!=='')sel.value=old})}
@@ -2916,208 +2904,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
    if(nav)new MutationObserver(applyPurchaseReturnsMenuVisibility).observe(nav,{childList:true,subtree:true});
    setInterval(applyPurchaseReturnsMenuVisibility,1000);
  });
-})();
-</script>
-
-
-<style id="sunshine-final-archive-style">
-.sunshine-final-tools{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}
-.sunshine-final-tools button{font:inherit;border:0;border-radius:8px;padding:9px 13px;cursor:pointer;background:#9d1558;color:#fff}
-.sunshine-final-tools button.secondary{background:#475569}
-.sunshine-final-tools button.danger{background:#a12626}
-.sunshine-final-archive{display:none;margin:12px 0 18px;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#fff}
-.sunshine-final-archive input{width:100%;max-width:440px;padding:9px;border:1px solid #cbd5e1;border-radius:8px;margin:8px 0}
-.sunshine-final-archive .scroll{overflow:auto}
-.sunshine-final-archive table{width:100%;border-collapse:collapse;min-width:760px}
-.sunshine-final-archive th,.sunshine-final-archive td{border:1px solid #d7dce2;padding:8px;text-align:right;vertical-align:top}
-.sunshine-final-archive th{background:#fceaf2}
-.sunshine-final-json{max-width:360px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;direction:ltr;text-align:left}
-@media print{.sunshine-final-tools,.sunshine-final-archive input,.sunshine-final-archive button{display:none!important}}
-</style>
-
-<script id="sunshine-final-archive-ui">
-(function(){
- 'use strict';
- const SECTION_BY_ID={
-  'items':'items','warehouses':'warehouses','shipments':'shipments',
-  'sales-reps':'sales_reps','rep-collections':'sales_reps','sales':'sales',
-  'returns':'sales','customers':'customers'
- };
- const TITLE_MAP=[
-  [/المخازن|كشف المخزون/,'warehouses'],[/الأصناف/,'items'],
-  [/الشحنات|شحنات الاستيراد/,'shipments'],[/المندوب|تحصيلات المندوبين/,'sales_reps'],
-  [/المبيعات|مرتجعات المبيعات/,'sales'],[/العملاء/,'customers'],
-  [/المشتريات|مرتجعات المشتريات/,'purchases'],[/الموردون|الموردين/,'suppliers'],
-  [/الحسابات|الخزينة|البنوك|أرقام الحسابات/,'finance'],[/الشيكات/,'checks'],
-  [/المصروفات/,'expenses']
- ];
- const LABELS={items:'الأصناف والمخزون',warehouses:'المخازن وحركات المخزون',shipments:'شحنات الاستيراد',sales_reps:'المندوبون والتحصيلات',sales:'المبيعات والمرتجعات',customers:'العملاء',purchases:'المشتريات ومرتجعاتها',suppliers:'الموردون',finance:'الحسابات والخزينة',checks:'الشيكات',expenses:'المصروفات'};
- const $=id=>document.getElementById(id);
- function getRole(){try{return (typeof role!=='undefined'?role:window.role)||''}catch(_){return window.role||''}}
- function getClient(){try{return (typeof sb!=='undefined'?sb:window.sb)||null}catch(_){return window.sb||null}}
- function isAdmin(){return getRole()==='admin'}
- function sectionFor(card){
-  if(SECTION_BY_ID[card.id])return SECTION_BY_ID[card.id];
-  if(card.id==='placeholder'){
-   const title=$('pageTitle')?.textContent?.trim()||'';
-   for(const [re,key] of TITLE_MAP)if(re.test(title))return key;
-  }
-  return null;
- }
- function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
- function jsonText(v){if(v==null)return '—';try{return JSON.stringify(v,null,2)}catch(_){return String(v)}}
- function makePanel(card,key){
-  let tools=card.querySelector(':scope > .sunshine-final-tools');
-  let panel=card.querySelector(':scope > .sunshine-final-archive');
-  if(!tools){
-   tools=document.createElement('div');tools.className='sunshine-final-tools';tools.dataset.sectionKey=key;
-   const archiveBtn=document.createElement('button');archiveBtn.type='button';archiveBtn.textContent='أرشيف الحركات';archiveBtn.addEventListener('click',()=>toggleArchive(card,key));
-   const printBtn=document.createElement('button');printBtn.type='button';printBtn.className='secondary';printBtn.textContent='طباعة الحركات';printBtn.addEventListener('click',()=>printArchive(card,key));
-   const clearBtn=document.createElement('button');clearBtn.type='button';clearBtn.className='danger';clearBtn.textContent='مسح سجل الأرشيف من العرض';clearBtn.addEventListener('click',()=>hideArchive(card,key));
-   tools.append(archiveBtn,printBtn,clearBtn);card.insertBefore(tools,card.firstChild);
-  }
-  tools.dataset.sectionKey=key;
-  if(!panel){
-   panel=document.createElement('section');panel.className='sunshine-final-archive';panel.dataset.sectionKey=key;
-   panel.innerHTML='<h3>أرشيف الحركات</h3><p class="muted sunshine-final-status">اضغط «أرشيف الحركات» لعرض سجل هذا القسم.</p><label>بحث داخل الأرشيف</label><input type="search" class="sunshine-final-filter" placeholder="ابحث في الحركات المؤرشفة"><div class="scroll"><table><thead><tr><th>التاريخ</th><th>العملية</th><th>الجدول</th><th>رقم السجل</th><th>قبل التعديل</th><th>بعد التعديل</th><th>المستخدم</th></tr></thead><tbody class="sunshine-final-rows"><tr><td colspan="7">لم يتم تحميل الأرشيف بعد.</td></tr></tbody></table></div>';
-   const filter=panel.querySelector('.sunshine-final-filter');filter.addEventListener('input',()=>{const q=filter.value.toLocaleLowerCase('ar');panel.querySelectorAll('tbody tr').forEach(row=>row.style.display=row.textContent.toLocaleLowerCase('ar').includes(q)?'':'none')});
-   card.insertBefore(panel,tools.nextSibling);
-  }
-  panel.dataset.sectionKey=key;
- }
- async function loadArchive(card,key){
-  const panel=card.querySelector(':scope > .sunshine-final-archive');if(!panel)return;
-  const status=panel.querySelector('.sunshine-final-status'),rows=panel.querySelector('.sunshine-final-rows');
-  const client=getClient();if(!client){status.textContent='اتصال قاعدة البيانات غير متاح.';return}
-  status.textContent='جارٍ تحميل الحركات المؤرشفة...';rows.innerHTML='<tr><td colspan="7">جارٍ التحميل...</td></tr>';
-  try{
-   const {data,error}=await client.from('sunshine_activity_archive').select('id,section_key,source_table,source_id,operation,old_data,new_data,changed_by_email,changed_at').eq('section_key',key).eq('hidden_from_view',false).order('changed_at',{ascending:false}).limit(500);
-   if(error)throw error;
-   const list=data||[];
-   rows.innerHTML=list.map(x=>`<tr><td>${esc(x.changed_at?new Date(x.changed_at).toLocaleString('ar-EG'):'')}</td><td>${esc(({INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'}[x.operation]||x.operation))}</td><td>${esc(x.source_table)}</td><td>${esc(x.source_id||'—')}</td><td><div class="sunshine-final-json">${esc(jsonText(x.old_data))}</div></td><td><div class="sunshine-final-json">${esc(jsonText(x.new_data))}</div></td><td>${esc(x.changed_by_email||'—')}</td></tr>`).join('')||'<tr><td colspan="7">لا توجد حركات مؤرشفة لهذا القسم حتى الآن.</td></tr>';
-   status.textContent=`عدد الحركات المعروضة: ${list.length}${list.length===500?' (آخر 500 حركة)':''}. الأرشيف يسجل التغييرات التي تحدث بعد تثبيت SQL.`;
-   panel.dataset.loaded='1';
-  }catch(e){status.textContent='تعذر تحميل الأرشيف: '+(e?.message||e)+' — تأكد من تنفيذ ملف SQL وتحديث مخطط Supabase.';rows.innerHTML='<tr><td colspan="7">تعذر تحميل البيانات.</td></tr>'}
- }
- async function toggleArchive(card,key){
-  if(!isAdmin()){alert('أرشيف الحركات متاح للمدير فقط.');return}
-  const panel=card.querySelector(':scope > .sunshine-final-archive');if(!panel)return;
-  const show=panel.style.display!=='block';panel.style.display=show?'block':'none';
-  if(show)await loadArchive(card,key);
- }
- function printArchive(card,key){
-  if(!isAdmin()){alert('طباعة الأرشيف متاحة للمدير فقط.');return}
-  const panel=card.querySelector(':scope > .sunshine-final-archive');
-  if(!panel||panel.dataset.loaded!=='1'){alert('افتح أرشيف الحركات وانتظر تحميله أولاً.');return}
-  const table=panel.querySelector('table')?.cloneNode(true);if(!table)return;
-  table.querySelectorAll('tr').forEach(tr=>{if(tr.style.display==='none')tr.remove()});
-  const w=window.open('','_blank','width=1100,height=800');if(!w){alert('اسمح بالنوافذ المنبثقة للطباعة.');return}
-  w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>أرشيف '+esc(LABELS[key]||key)+'</title><style>body{font-family:Arial,Tahoma,sans-serif;padding:18px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #777;padding:6px;text-align:right;vertical-align:top;overflow-wrap:anywhere}th{background:#fceaf2}.sunshine-final-json{white-space:pre-wrap;direction:ltr;text-align:left;max-width:230px}@media print{body{padding:0}}</style></head><body><h2>صن شاين للاستيراد والتصدير</h2><h3>أرشيف '+esc(LABELS[key]||key)+'</h3>'+table.outerHTML+'</body></html>');
-  w.document.close();w.focus();setTimeout(()=>w.print(),350);
- }
- async function hideArchive(card,key){
-  if(!isAdmin()){alert('مسح سجل الأرشيف متاح للمدير فقط.');return}
-  const ok=confirm('سيتم إخفاء سجلات الأرشيف لهذا القسم من شاشة العرض فقط. لن تُحذف الفواتير أو القيود أو الحركات التشغيلية، ولن تتغير الأرصدة. هل تريد المتابعة؟');if(!ok)return;
-  const client=getClient();if(!client){alert('اتصال قاعدة البيانات غير متاح.');return}
-  const panel=card.querySelector(':scope > .sunshine-final-archive');const status=panel?.querySelector('.sunshine-final-status');
-  try{const {data,error}=await client.rpc('admin_hide_section_activity',{p_section_key:key});if(error)throw error;if(!data||data.success!==true)throw new Error(data?.message||'لم يتم تنفيذ العملية');if(status)status.textContent=`تم إخفاء ${data.hidden_count||0} حركة من سجل العرض فقط. لم يتم حذف أي بيانات تشغيلية أو تغيير الأرصدة.`;if(panel)panel.dataset.loaded='';if(panel)await loadArchive(card,key);}
-  catch(e){alert('تعذر مسح سجل العرض: '+(e?.message||e)+' — تأكد من تنفيذ ملف SQL أولاً.')}
- }
- function scan(){
-  if(!isAdmin())return;
-  document.querySelectorAll('#application .card').forEach(card=>{const key=sectionFor(card);if(key)makePanel(card,key)});
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',scan);else scan();
- const observer=new MutationObserver(()=>scan());
- const start=()=>{const app=$('application')||document.body;observer.observe(app,{childList:true,subtree:true,attributes:true,attributeFilter:['class'],characterData:true});scan()};
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
- window.sunshinePrintWarehouseMovements=function(){
-  if(!isAdmin()){alert('طباعة حركات المخزون متاحة للمدير فقط.');return}
-  const source=$('warehouseMoves');if(!source){alert('جدول حركات المخزون غير موجود.');return}
-  const table=source.closest('table');if(!table){alert('تعذر العثور على جدول الحركات.');return}
-  const w=window.open('','_blank','width=1000,height=750');if(!w){alert('اسمح بالنوافذ المنبثقة للطباعة.');return}
-  w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>حركات المخزون</title><style>body{font-family:Arial;padding:20px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #777;padding:8px;text-align:right}th{background:#fceaf2}</style></head><body><h2>صن شاين - سجل حركات المخزون</h2>'+table.outerHTML+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),300);
- };
-})();
-</script>
-
-<style id="sunshine-section-search-style">
-.sunshine-section-search{display:flex;align-items:center;gap:8px;margin:12px 0 8px;max-width:520px}
-.sunshine-section-search input{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;background:#fff}
-.sunshine-section-search label{white-space:nowrap;font-weight:600;color:#475569}
-.sunshine-search-empty{display:none;text-align:center;padding:12px;color:#64748b}
-</style>
-<script id="sunshine-section-search-script">
-(function(){
-  const normalize = value => String(value || '')
-    .toLocaleLowerCase('ar')
-    .normalize('NFD')
-    .replace(/[\u064B-\u065F\u0670]/g,'')
-    .replace(/[أإآ]/g,'ا')
-    .replace(/ى/g,'ي')
-    .trim();
-
-  function addSearchToTables(root){
-    if(!root || !root.querySelectorAll) return;
-    root.querySelectorAll('table').forEach((table, index) => {
-      if(table.dataset.sunshineSearchReady === '1') return;
-      // لا نضيف بحث الجداول داخل نموذج الفاتورة؛ حتى لا تظهر عناصر البحث في الفاتورة المطبوعة.
-      if(table.closest('#invoicePrint')) return;
-      const body = table.tBodies && table.tBodies[0];
-      if(!body || !table.tHead) return;
-      // لا نضيف البحث لجداول إدخال الفواتير أو الجداول التي تحتوي حقول تحرير.
-      if(body.querySelector('input,select,textarea')) return;
-      if(table.closest('.sunshine-section-search')) return;
-      table.dataset.sunshineSearchReady = '1';
-      const wrap = document.createElement('div');
-      wrap.className = 'sunshine-section-search';
-      const label = document.createElement('label');
-      label.textContent = 'بحث:';
-      const input = document.createElement('input');
-      input.type = 'search';
-      input.placeholder = 'ابحث في بيانات هذا القسم...';
-      input.setAttribute('aria-label','بحث داخل هذا الجدول');
-      wrap.append(label,input);
-      table.parentNode.insertBefore(wrap, table);
-      let empty = document.createElement('div');
-      empty.className = 'sunshine-search-empty';
-      empty.textContent = 'لا توجد نتائج مطابقة للبحث';
-      table.parentNode.insertBefore(empty, table.nextSibling);
-      input.addEventListener('input', function(){
-        const q = normalize(input.value);
-        let visible = 0;
-        Array.from(body.rows).forEach(row => {
-          // صفوف الرسائل مثل "جار التحميل" لا تعتبر نتائج بيانات.
-          const isMessage = row.cells.length === 1 && row.cells[0].colSpan > 1;
-          const match = !q || isMessage || normalize(row.innerText || row.textContent).includes(q);
-          row.style.display = match ? '' : 'none';
-          if(match && !isMessage) visible++;
-        });
-        empty.style.display = q && visible === 0 ? 'block' : 'none';
-      });
-    });
-  }
-
-  function scan(){
-    // Search every data table in every application section, including dynamically
-    // rendered finance, purchasing, supplier, representative and checks screens.
-    const roots = Array.from(document.querySelectorAll('#application .card'));
-    roots.forEach(addSearchToTables);
-  }
-
-  if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', scan);
-  }else{
-    scan();
-  }
-  const observer = new MutationObserver(() => scan());
-  const startObserver = () => {
-    const app = document.querySelector('#application') || document.body;
-    observer.observe(app,{childList:true,subtree:true});
-    scan();
-  };
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded',startObserver);
-  else startObserver();
 })();
 </script>
 </body></html>

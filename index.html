@@ -2569,7 +2569,7 @@ async function repReturnLoadLines(){
  sel.innerHTML='<option value="">جارٍ تحميل الأصناف...</option>';
  const {data,error}=await sb.from('sale_items').select('id,item_id,quantity,unit_price,items(name)').eq('sale_id',saleId);
  if(error){sel.innerHTML='<option value="">تعذر تحميل الأصناف</option>';msg('repReturnMsg',error.message,false);return;}
- sel.innerHTML='<option value="">اختر الصنف</option>'+(data||[]).map(x=>`<option value="${x.id}">${esc(x.items?.name||('صنف #'+x.item_id))} — المباع ${Number(x.quantity||0)}</option>`).join('');
+ sel.innerHTML='<option value="">اختر الصنف</option>'+(data||[]).map(x=>`<option value="${x.id}" data-item="${x.item_id}">${esc(x.items?.name||('صنف #'+x.item_id))} — المباع ${Number(x.quantity||0)}</option>`).join('');
 }
 async function repReturnLoadTargetWarehouses(){
  const sel=$('repReturnTarget');if(!sel||!currentSalesRep)return;
@@ -2582,10 +2582,11 @@ async function repReturnSubmit(){
  const type=$('repReturnType').value,sale=type==='customer'?Number($('repReturnSale').value)||null:null,line=Number($('repReturnLine').value),qty=Number($('repReturnQty').value),reason=$('repReturnReason').value.trim(),target=type==='company'?Number($('repReturnTarget').value)||null:null;
  if((type==='customer'&&!sale)||!line||!(qty>0)||!reason||(type==='company'&&!target)){msg('repReturnMsg',type==='company'?'اختر الصنف والكمية ومخزن الشركة واكتب سبب المرتجع.':'اختر الفاتورة والصنف والكمية واكتب سبب المرتجع.',false);return;}
  const btn=$('repReturnCreateBox').querySelector('button');if(btn)btn.disabled=true;
+ try{
  const selectedLine=$('repReturnLine')?.selectedOptions?.[0];
  const itemId=type==='company'?line:Number(selectedLine?.dataset?.item||0);
  if(!itemId){msg('repReturnMsg','تعذر تحديد الصنف المختار. حدّث قائمة الأصناف وحاول مرة أخرى.',false);return;}
- try{const {data,error}=await sb.rpc('sunshine_rep_create_return_request',{p_item_id:itemId,p_quantity:qty,p_reason:reason,p_return_type:type,p_sale_id:sale,p_sale_item_id:type==='customer'?line:null,p_target_warehouse_id:target});if(error)throw error;
+ const {data,error}=await sb.rpc('sunshine_rep_create_return_request',{p_item_id:itemId,p_quantity:qty,p_reason:reason,p_return_type:type,p_sale_id:sale,p_sale_item_id:type==='customer'?line:null,p_target_warehouse_id:target});if(error)throw error;
  msg('repReturnMsg','تم إرسال الطلب للشركة. لم يتم تغيير المخزون أو الحسابات حتى الاعتماد.',true);$('repReturnQty').value='';$('repReturnReason').value='';await repReturnLoadRequests();
  }catch(e){msg('repReturnMsg','تعذر إرسال الطلب: '+(e.message||e),false);}finally{if(btn)btn.disabled=false;}
 }

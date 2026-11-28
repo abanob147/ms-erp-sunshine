@@ -2215,7 +2215,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
  // Employee creation must be performed by a server-side Edge Function using the service-role key.
  const oldSettings=window.loadCompanySettings;
  window.loadCompanySettings=async function(){await oldSettings();if(role!=='admin')return;
-  $('placeholder').insertAdjacentHTML('beforeend',`<div class="finance-section"><h3>إدارة حسابات موظفي الشركة فقط</h3><p class="finance-note">هذه الصفحة مخصصة لموظفي الشركة الداخليين فقط. حسابات مندوبي المبيعات لا تظهر هنا؛ يتم إنشاؤها وإدارتها حصريًا من صفحة «مندوبو المبيعات». الحذف يزيل حساب دخول الموظف نهائيًا ولا يحذف فواتيره أو حركاته التجارية.</p><div class="finance-form"><div><label>اسم الموظف</label><input id="empName" autocomplete="off"></div><div><label>اسم المستخدم</label><input id="empUsername" autocomplete="off"></div><div><label>كلمة مرور مؤقتة (8 أحرف على الأقل)</label><input id="empPassword" type="password" autocomplete="new-password"></div><div><label>عنوان الموظف</label><input id="empAddress" autocomplete="street-address" placeholder="العنوان بالتفصيل"></div><div><label>صورة بطاقة الرقم القومي</label><input id="empNationalIdPhoto" type="file" accept="image/jpeg,image/png,image/webp"></div><div><label>صورة عقد العمل (صورة أو PDF)</label><input id="empContractPhoto" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></div></div><p class="finance-note">المستندات تحفظ في مساحة خاصة غير عامة، ولا يستطيع الاطلاع عليها إلا المدير.</p><div class="finance-actions"><button type="button" onclick="sunshineCreateEmployee()">إنشاء حساب الموظف</button><button type="button" class="secondary" onclick="sunshineLoadEmployees()">تحديث قائمة الموظفين</button></div><p id="empMsg" class="msg"></p><h4>حسابات موظفي الشركة (بدون المندوبين)</h4><div class="scroll"><table><thead><tr><th>اسم الموظف</th><th>اسم المستخدم</th><th>العنوان</th><th>الرقم القومي</th><th>عقد العمل</th><th>الإجراء</th></tr></thead><tbody id="employeeRows"><tr><td colspan="6">جارٍ تحميل الحسابات...</td></tr></tbody></table></div><p class="muted">الحذف نهائي لحساب الدخول. تأكد من اختيار الموظف الصحيح قبل التأكيد.</p></div>`);
+  $('placeholder').insertAdjacentHTML('beforeend',`<div class="finance-section"><h3>إدارة حسابات موظفي الشركة فقط</h3><p class="finance-note">هذه الصفحة مخصصة لموظفي الشركة الداخليين فقط. حسابات مندوبي المبيعات لا تظهر هنا؛ يتم إنشاؤها وإدارتها حصريًا من صفحة «مندوبو المبيعات». الحذف يزيل حساب دخول الموظف نهائيًا ولا يحذف فواتيره أو حركاته التجارية.</p><input type="hidden" id="empEditingUserId" value=""><div class="finance-form" id="employeeAccountForm"><div><label>اسم الموظف</label><input id="empName" autocomplete="off"></div><div><label>اسم المستخدم</label><input id="empUsername" autocomplete="off"></div><div><label>كلمة المرور</label><input id="empPassword" type="password" autocomplete="new-password" placeholder="اتركها فارغة للاحتفاظ بالحالية"></div><div><label>عنوان الموظف بالتفصيل</label><input id="empAddress" autocomplete="street-address" placeholder="العنوان بالتفصيل"></div><div><label>صورة بطاقة الرقم القومي (اختياري عند التعديل)</label><input id="empNationalIdPhoto" type="file" accept="image/jpeg,image/png,image/webp"><small id="empCurrentIdDoc"></small></div><div><label>صورة عقد العمل (صورة أو PDF)</label><input id="empContractPhoto" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><small id="empCurrentContractDoc"></small></div></div><p class="finance-note">المستندات تحفظ في مساحة خاصة غير عامة، ولا يستطيع الاطلاع عليها إلا المدير. عند التعديل يمكنك ترك ملفات الصور فارغة للاحتفاظ بالمستندات الحالية.</p><div class="finance-actions"><button type="button" id="empPrimaryBtn" onclick="sunshineCreateEmployee()">إنشاء حساب الموظف</button><button type="button" id="empCancelEditBtn" class="secondary hidden" onclick="sunshineCancelEmployeeEdit()">إلغاء التعديل</button><button type="button" class="secondary" onclick="sunshineLoadEmployees()">تحديث قائمة الموظفين</button></div><p id="empMsg" class="msg"></p><h4>حسابات موظفي الشركة (بدون المندوبين)</h4><div class="scroll"><table><thead><tr><th>اسم الموظف</th><th>اسم المستخدم</th><th>العنوان</th><th>الرقم القومي</th><th>عقد العمل</th><th>الإجراء</th></tr></thead><tbody id="employeeRows"><tr><td colspan="6">جارٍ تحميل الحسابات...</td></tr></tbody></table></div><p class="muted">الحذف نهائي لحساب الدخول. تأكد من اختيار الموظف الصحيح قبل التأكيد.</p></div>`);
   await sunshineLoadEmployees();
  };
  window.sunshineEmployeeApi=async function(action,userId=null,extra={}){
@@ -2280,27 +2280,48 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
  };
  window.sunshineEditEmployee=async function(userId,currentName,currentUsername){
   if(role!=='admin'||!userId)return;
-  const name=prompt('اكتب اسم الموظف:',currentName||'');
-  if(name===null)return;
-  const username=prompt('اكتب اسم المستخدم بالإنجليزية (3 إلى 30 حرفًا):',currentUsername||'');
-  if(username===null)return;
-  const password=prompt('كلمة مرور جديدة (اختياري). اتركها فارغة للاحتفاظ بالحالية:','');
-  if(password===null)return;
-  const existingProfile=window.sunshineEmployeeProfiles?.get(String(userId))||{};
-  const address=prompt('عنوان الموظف:',existingProfile.address||'');
-  if(address===null)return;
-  if(!name.trim()||!/^[a-z0-9._-]{3,30}$/i.test(username.trim())||(password&&password.length<8)){
-    alert('راجع البيانات: الاسم مطلوب، واسم المستخدم 3 إلى 30 حرفًا إنجليزيًا، وكلمة المرور الجديدة 8 أحرف على الأقل.');
-    return;
+  const profile=window.sunshineEmployeeProfiles?.get(String(userId))||{};
+  $('empEditingUserId').value=String(userId);
+  $('empName').value=currentName||'';
+  $('empUsername').value=currentUsername||'';
+  $('empPassword').value='';
+  $('empAddress').value=profile.address||'';
+  $('empNationalIdPhoto').value='';$('empContractPhoto').value='';
+  const idDoc=$('empCurrentIdDoc'),contractDoc=$('empCurrentContractDoc');
+  if(idDoc)idDoc.innerHTML=profile.id_photo_path?`المستند الحالي: <button type="button" class="secondary" onclick="sunshineOpenEmployeeDocument('${String(profile.id_photo_path).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">عرض صورة الرقم القومي</button>`:'لا توجد صورة محفوظة حاليًا';
+  if(contractDoc)contractDoc.innerHTML=profile.contract_photo_path?`المستند الحالي: <button type="button" class="secondary" onclick="sunshineOpenEmployeeDocument('${String(profile.contract_photo_path).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">عرض عقد العمل</button>`:'لا يوجد عقد محفوظ حاليًا';
+  $('empPrimaryBtn').textContent='حفظ التعديلات';$('empPrimaryBtn').onclick=window.sunshineUpdateEmployee;
+  $('empCancelEditBtn').classList.remove('hidden');
+  $('empMsg').textContent='وضع تعديل الموظف: جميع الخانات متاحة للتعديل. اترك كلمة المرور فارغة للاحتفاظ بها، واترك الملفات فارغة للاحتفاظ بالمستندات الحالية.';$('empMsg').className='msg';
+  document.getElementById('employeeAccountForm')?.scrollIntoView({behavior:'smooth',block:'center'});
+  $('empName').focus();
+ };
+ window.sunshineCancelEmployeeEdit=function(){
+  $('empEditingUserId').value='';
+  ['empName','empUsername','empPassword','empAddress','empNationalIdPhoto','empContractPhoto'].forEach(id=>{const el=$(id);if(el)el.value=''});
+  ['empCurrentIdDoc','empCurrentContractDoc'].forEach(id=>{const el=$(id);if(el)el.textContent=''});
+  $('empPrimaryBtn').textContent='إنشاء حساب الموظف';$('empPrimaryBtn').onclick=window.sunshineCreateEmployee;
+  $('empCancelEditBtn').classList.add('hidden');
+  $('empMsg').textContent='تم إلغاء التعديل.';$('empMsg').className='msg';
+ };
+ window.sunshineUpdateEmployee=async function(){
+  if(role!=='admin')return;
+  const userId=$('empEditingUserId').value;
+  const name=$('empName').value.trim(),username=$('empUsername').value.trim().toLowerCase(),password=$('empPassword').value;
+  const address=$('empAddress').value.trim();
+  if(!userId){$('empMsg').textContent='اختر موظفًا للتعديل أولاً.';return}
+  if(!name||!/^[a-z0-9._-]{3,30}$/i.test(username)||(password&&password.length<8)){
+   $('empMsg').textContent='راجع البيانات: الاسم مطلوب، واسم المستخدم من 3 إلى 30 حرفًا إنجليزيًا، وكلمة المرور الجديدة 8 أحرف على الأقل.';$('empMsg').className='msg error';return;
   }
+  const btn=$('empPrimaryBtn');btn.disabled=true;$('empMsg').textContent='جارٍ حفظ جميع بيانات الموظف...';$('empMsg').className='msg';
   try{
-    await sunshineEmployeeApi('edit',userId,{name:name.trim(),username:username.trim().toLowerCase(),...(password?{password}:{})});
-    await sunshineSaveEmployeeProfile(userId,name.trim(),address.trim());
-    $('empMsg').textContent='تم تعديل بيانات الموظف وعنوانه ومستنداته بنجاح.';$('empMsg').className='msg ok';
-    await sunshineLoadEmployees();
-  }catch(err){
-    $('empMsg').textContent='تعذر تعديل الموظف: '+(err.message||err);$('empMsg').className='msg error';
-  }
+   await sunshineEmployeeApi('edit',userId,{name,username,...(password?{password}:{})});
+   await sunshineSaveEmployeeProfile(userId,name,address);
+   sunshineCancelEmployeeEdit();
+   $('empMsg').textContent='تم حفظ جميع بيانات الموظف بنجاح.';$('empMsg').className='msg ok';
+   await sunshineLoadEmployees();
+  }catch(err){$('empMsg').textContent='تعذر حفظ التعديلات: '+(err?.message||err);$('empMsg').className='msg error';}
+  finally{btn.disabled=false;}
  };
  window.sunshineDeleteEmployee=async function(userId){
   if(role!=='admin'||!userId)return;

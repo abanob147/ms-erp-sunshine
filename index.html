@@ -125,7 +125,7 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 </div><div id="placeholder" class="card hidden"><h3 id="placeholderTitle"></h3><p class="muted">هذه الوحدة في مرحلة التوصيل بقاعدة البيانات.</p></div><div id="rep-visits-page" class="card hidden"><div id="repVisitsSection" class="finance-section">
 <h4>زيارات العملاء</h4>
 <div id="repVisitsAdminFilter" class="grid hidden"><div><label>عرض زيارات المندوب</label><select id="repVisitsAdminRepSelect" onchange="repVisitsLoad()"><option value="">جميع المندوبين</option></select></div></div>
-<p class="muted">تظهر قائمة عملائك المسجلين فقط. حدّث موقعك أثناء وجودك عند العميل؛ زر «تمت الزيارة» لا يظهر إلا داخل نطاق 100 متر من موقع العميل المسجل.</p>
+<p class="muted">للموظف: اضغط «تحديث موقعي الحالي» لعرض جميع العملاء داخل نطاق 100 متر، ثم اختر العميل واكتب نتيجة الزيارة وتفاصيلها واضغط «حفظ نتيجة الزيارة». للمندوب تظهر عملاؤه المرتبطون بحسابه.</p>
 <div class="invoice-actions"><button type="button" onclick="repVisitsUpdateLocation()">تحديث موقعي الحالي</button><button type="button" class="secondary" onclick="repVisitsLoad()">تحديث قائمة العملاء</button></div>
 <p id="repVisitsLocationStatus" class="msg" aria-live="polite">لم يتم تحديد موقعك بعد.</p>
 <div class="scroll"><table><thead><tr><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>المسافة التقريبية</th><th>نتيجة الزيارة</th><th>تفاصيل إضافية</th><th>الإجراء</th></tr></thead><tbody id="repVisitsCustomerRows"><tr><td colspan="7">جارٍ تحميل العملاء...</td></tr></tbody></table></div>
@@ -310,7 +310,7 @@ function repVisitsDistanceMeters(lat1,lon1,lat2,lon2){
 function repVisitsFormatDistance(m){return Number.isFinite(m)?(m<1000?Math.round(m)+' متر':(m/1000).toFixed(2)+' كم'):'—'}
 async function repVisitsUpdateLocation(){
  const status=$('repVisitsLocationStatus');
- if(!currentSalesRep){if(status)status.textContent='هذه الخاصية متاحة من حساب المندوب فقط.';return}
+ if(!currentSalesRep&&role!=='admin'&&role!=='employee'){if(status)status.textContent='هذه الخاصية متاحة للمدير والموظفين والمندوبين.';return}
  if(!navigator.geolocation){if(status)status.textContent='المتصفح لا يدعم تحديد الموقع.';return}
  if(status)status.textContent='جارٍ تحديد موقعك الحالي... اسمح للمتصفح بالوصول إلى الموقع.';
  navigator.geolocation.getCurrentPosition(pos=>{
@@ -323,8 +323,8 @@ async function repVisitsUpdateLocation(){
 }
 async function repVisitsLoad(){
  const section=$('repVisitsSection'),host=$('repVisitsCustomerRows');
- const isAdmin=role==='admin',isRep=!!currentSalesRep;
- if(!section||(!isAdmin&&!isRep)||!sb)return;
+ const isAdmin=role==='admin',isRep=!!currentSalesRep,isEmployee=role==='employee';
+ if(!section||(!isAdmin&&!isRep&&!isEmployee)||!sb)return;
  section.classList.remove('hidden');
  const filter=$('repVisitsAdminFilter');
  if(filter)filter.classList.toggle('hidden',!isAdmin);
@@ -334,34 +334,44 @@ async function repVisitsLoad(){
    repSelect.innerHTML='<option value="">جميع المندوبين</option>'+salesRepsCache.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
    if([...repSelect.options].some(o=>o.value===old))repSelect.value=old;
  }
- host.innerHTML='<tr><td colspan="6">جارٍ تحميل العملاء...</td></tr>';
+ host.innerHTML='<tr><td colspan="7">جارٍ تحميل العملاء...</td></tr>';
  let q=sb.from('customers').select('id,name,phone,address,sales_rep_id,location_latitude,location_longitude').order('name');
  if(isRep)q=q.eq('sales_rep_id',currentSalesRep.id);
- else if(repSelect?.value)q=q.eq('sales_rep_id',Number(repSelect.value));
+ else if(isAdmin&&repSelect?.value)q=q.eq('sales_rep_id',Number(repSelect.value));
  const {data,error}=await q;
- if(error){host.innerHTML=`<tr><td colspan="6">تعذر تحميل العملاء: ${esc(error.message)}</td></tr>`;return}
+ if(error){host.innerHTML=`<tr><td colspan="7">تعذر تحميل العملاء: ${esc(error.message)}</td></tr>`;return}
  window.repVisitsCustomers=data||[];
  repVisitsRenderCustomers();
- await repVisitsLoadLedger();
+ if(isAdmin||isRep)await repVisitsLoadLedger();
+ else if($('repVisitsLedgerRows'))$('repVisitsLedgerRows').innerHTML='<tr><td colspan="7">كشف الزيارات التفصيلي متاح للمدير والمندوب.</td></tr>';
 }
 function repVisitsRenderCustomers(){
  const host=$('repVisitsCustomerRows');if(!host)return;
- const rows=window.repVisitsCustomers||[],isAdmin=role==='admin';
+ const allRows=window.repVisitsCustomers||[];
+ const isAdmin=role==='admin',isEmployee=role==='employee'&&!currentSalesRep;
  const outcomes=[['visited','تمت الزيارة'],['closed','المحل مغلق'],['not_present','العميل غير موجود'],['refused','رفض التعامل'],['postponed','طلب تأجيل الزيارة'],['wrong_address','العنوان غير صحيح'],['other','أخرى']];
- host.innerHTML=rows.map(c=>{
+ let rows=allRows.map(c=>{
    const hasCoords=c.location_latitude!==null&&c.location_latitude!==undefined&&c.location_longitude!==null&&c.location_longitude!==undefined&&Number.isFinite(Number(c.location_latitude))&&Number.isFinite(Number(c.location_longitude));
    const d=hasCoords&&repVisitsCurrentPosition?repVisitsDistanceMeters(repVisitsCurrentPosition.latitude,repVisitsCurrentPosition.longitude,Number(c.location_latitude),Number(c.location_longitude)):null;
-   const inside=Number.isFinite(d)&&d<=REP_VISIT_RADIUS_METERS;
-   const dist=Number.isFinite(d)?repVisitsFormatDistance(d):hasCoords?'الموقع مسجل':'لا يوجد موقع مسجل';
+   return {...c,_distance:d,_hasCoords:hasCoords};
+ });
+ if(isEmployee){
+   rows=repVisitsCurrentPosition?rows.filter(c=>c._hasCoords&&Number.isFinite(c._distance)&&c._distance<=REP_VISIT_RADIUS_METERS):[];
+ }
+ const rowHtml=rows.map(c=>{
+   const inside=Number.isFinite(c._distance)&&c._distance<=REP_VISIT_RADIUS_METERS;
+   const dist=Number.isFinite(c._distance)?repVisitsFormatDistance(c._distance):c._hasCoords?'الموقع مسجل':'لا يوجد موقع مسجل';
    const repName=salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—';
    const resultControl=isAdmin?esc(repName):`<select id="repVisitOutcome_${String(c.id)}" style="min-width:145px">${outcomes.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>`;
-   const details=isAdmin?'—':`<input id="repVisitNotes_${String(c.id)}" placeholder="اكتب تفاصيل الزيارة" style="min-width:150px">`;
-   const action=isAdmin?'—':(inside?`<button type="button" style="background:#168b55" onclick="repVisitsMark('${String(c.id)}')">حفظ نتيجة الزيارة</button>`:hasCoords?'<span class="muted">خارج نطاق الزيارة</span>':'<span class="muted">سجّل موقع العميل أولاً</span>');
+   const details=isAdmin?'—':`<input id="repVisitNotes_${String(c.id)}" placeholder="اكتب تفاصيل الزيارة" style="min-width:170px">`;
+   const action=isAdmin?'—':(inside?`<button type="button" style="background:#168b55" onclick="repVisitsMark('${String(c.id)}')">حفظ نتيجة الزيارة</button>`:c._hasCoords?'<span class="muted">خارج نطاق الزيارة</span>':'<span class="muted">سجّل موقع العميل أولاً</span>');
    return `<tr><td>${esc(c.name||'')}</td><td>${esc(c.phone||'—')}</td><td>${esc(c.address||'—')}</td><td>${dist}</td><td>${resultControl}</td><td>${details}</td><td>${action}</td></tr>`;
- }).join('')||'<tr><td colspan="7">لا يوجد عملاء مرتبطون بهذا الاختيار.</td></tr>';
+ }).join('');
+ const empty=isEmployee?(repVisitsCurrentPosition?'لا يوجد عملاء مسجلون داخل نطاق 100 متر من موقعك الحالي.':'اضغط «تحديث موقعي الحالي» لعرض العملاء القريبين خلال 100 متر.'):'لا يوجد عملاء مرتبطون بهذا الاختيار.';
+ host.innerHTML=rowHtml||`<tr><td colspan="7">${empty}</td></tr>`;
 }
 async function repVisitsMark(customerId){
- if(!currentSalesRep||!repVisitsCurrentPosition){alert('حدّث موقعك الحالي أولاً.');return}
+ if((!currentSalesRep&&role!=='employee')||!repVisitsCurrentPosition){alert('حدّث موقعك الحالي أولاً.');return}
  const customer=(window.repVisitsCustomers||[]).find(c=>String(c.id)===String(customerId));
  if(!customer){alert('العميل غير موجود في قائمة عملائك.');return}
  if(customer.location_latitude===null||customer.location_longitude===null){alert('لا يوجد موقع جغرافي محفوظ لهذا العميل.');return}
@@ -386,10 +396,11 @@ async function repVisitsMark(customerId){
 }
 async function repVisitsLoadLedger(){
  const host=$('repVisitsLedgerRows'),isAdmin=role==='admin';
- if(!host||(!currentSalesRep&&!isAdmin)||!sb)return;
+ if(!host||(!currentSalesRep&&!isAdmin&&role!=='employee')||!sb)return;
  host.innerHTML='<tr><td colspan="7">جارٍ تحميل سجل الزيارات...</td></tr>';
- let q=sb.from('rep_customer_visits').select('id,sales_rep_id,customer_id,visited_at,distance_m,accuracy_m,latitude,longitude,outcome,notes').order('visited_at',{ascending:false}).limit(1000);
+ let q=sb.from('rep_customer_visits').select('id,sales_rep_id,customer_id,visited_at,distance_m,accuracy_m,latitude,longitude,outcome,notes,created_by').order('visited_at',{ascending:false}).limit(1000);
  if(currentSalesRep)q=q.eq('sales_rep_id',currentSalesRep.id);
+ else if(role==='employee'){const session=await sb.auth.getSession();if(session.data.session?.user?.id)q=q.eq('created_by',session.data.session.user.id);}
  else if($('repVisitsAdminRepSelect')?.value)q=q.eq('sales_rep_id',Number($('repVisitsAdminRepSelect').value));
  const {data,error}=await q;
  if(error){host.innerHTML=`<tr><td colspan="7">تعذر تحميل سجل الزيارات: ${esc(error.message)} — شغّل SQL الخاص بتفاصيل الزيارة.</td></tr>`;return}
@@ -3145,7 +3156,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 
 <script id="sunshine-rep-visits-navigation">
 function openRepVisitsPage(btn){
- if(!currentSalesRep&&role!=='admin'){alert('نظام زيارات العملاء متاح للمدير والمندوب فقط.');return;}
+ if(!currentSalesRep&&role!=='admin'&&role!=='employee'){alert('نظام زيارات العملاء متاح للمدير والموظفين والمندوبين فقط.');return;}
  document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));
  if(btn)btn.classList.add('active');
  ['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps','rep-collections','rep-returns','rep-visits-page','placeholder'].forEach(id=>document.getElementById(id)?.classList.add('hidden'));
@@ -3154,7 +3165,7 @@ function openRepVisitsPage(btn){
  repVisitsLoad();
 }
 document.addEventListener('DOMContentLoaded',()=>{
- const sync=()=>{const b=document.getElementById('repVisitsNav');if(b)b.style.display=(currentSalesRep||role==='admin')?'':'none';};
+ const sync=()=>{const b=document.getElementById('repVisitsNav');if(b)b.style.display=(currentSalesRep||role==='admin'||role==='employee')?'':'none';};
  sync();setInterval(sync,1200);
 });
 </script>

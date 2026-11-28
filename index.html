@@ -81,7 +81,7 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <div id="rep-collections" class="card hidden"><h3>تحصيلات المندوبين</h3><p class="muted">يسجل المندوب المبلغ الذي استلمه من العميل. تظل العملية معلّقة ولا تؤثر في كشف حساب العميل أو المندوب أو الخزينة حتى يعتمدها موظف الشركة.</p>
 <div id="repCollectionSubmit" class="finance-section hidden"><h4>تسجيل تحصيل من عميل</h4><div class="grid"><div><label>العميل</label><select id="repCollectionCustomer"><option value="">اختر العميل</option></select></div><div><label>المبلغ المقبوض (جنيه)</label><input id="repCollectionAmount" type="number" min="0.01" step="0.01" placeholder="0.00"></div><div><label>تاريخ التحصيل</label><input id="repCollectionDate" type="date"></div><div><label>ملاحظات</label><input id="repCollectionNotes" placeholder="اختياري"></div></div><button type="button" onclick="submitRepCollection()">تسجيل التحصيل وإرساله للشركة</button><p id="repCollectionMsg" class="msg"></p></div>
 <div id="repOwnStatementSection" class="finance-section hidden"><h4>كشف حساب المندوب</h4><div id="repOwnBalance" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>اسم العميل</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repOwnStatementRows"></tbody></table></div></div>
-<div id="repCustomerStatementSection" class="finance-section hidden"><h4>كشف حساب عملاء المندوب</h4><p class="muted">اختر عميلاً تابعاً لحسابك لعرض كشف حسابه وطباعته أو حفظه PDF.</p><div class="grid"><div><label>العميل</label><select id="repCustomerStatementSelect"><option value="">اختر أحد عملائك</option></select></div><div><label>من تاريخ</label><input id="repCustomerStatementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="repCustomerStatementTo" type="date"></div></div><div class="invoice-actions"><button type="button" onclick="loadRepCustomerStatement()">عرض كشف الحساب</button><button type="button" class="secondary" onclick="printRepCustomerStatement()">طباعة / حفظ PDF</button></div><p id="repCustomerStatementMsg" class="msg" aria-live="polite"></p><div id="repCustomerStatementPrint" class="hidden"><h3 style="text-align:center">صن شاين للاستيراد والتصدير</h3><h4 style="text-align:center">كشف حساب عميل</h4><div id="repCustomerStatementMeta"></div><div id="repCustomerStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repCustomerStatementRows"></tbody></table></div><p>الرصيد مدين إذا كان موجباً، ودائن إذا كان سالباً. جميع القيم بالجنيه المصري.</p></div></div><div id="repReturnRequestSection" class="finance-section hidden"><h4>طلبات مرتجعات عهدة المندوب</h4><p class="muted">المندوب ينشئ الطلب فقط. لا يتغير المخزون أو الحسابات إلا بعد اعتماد موظف الشركة أو المدير.</p>
+<div id="repCustomerStatementSection" class="finance-section hidden"><h4>كشف حساب عملاء المندوب</h4><p class="muted">اختر عميلاً تابعاً لحسابك لعرض كشف حسابه وطباعته أو حفظه PDF.</p><div class="grid"><div><label>العميل</label><select id="repCustomerStatementSelect"><option value="">اختر أحد عملائك</option></select></div><div><label>من تاريخ</label><input id="repCustomerStatementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="repCustomerStatementTo" type="date"></div></div><div class="invoice-actions"><button type="button" onclick="loadRepCustomerStatement()">عرض كشف الحساب</button><button type="button" class="secondary" onclick="printRepCustomerStatement()">طباعة / حفظ PDF</button><button type="button" style="background:#168b55" onclick="sendRepCustomerStatementWhatsApp()">إرسال كشف الحساب واتساب</button></div><p id="repCustomerStatementMsg" class="msg" aria-live="polite"></p><div id="repCustomerStatementPrint" class="hidden"><h3 style="text-align:center">صن شاين للاستيراد والتصدير</h3><h4 style="text-align:center">كشف حساب عميل</h4><div id="repCustomerStatementMeta"></div><div id="repCustomerStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repCustomerStatementRows"></tbody></table></div><p>الرصيد مدين إذا كان موجباً، ودائن إذا كان سالباً. جميع القيم بالجنيه المصري.</p></div></div><div id="repReturnRequestSection" class="finance-section hidden"><h4>طلبات مرتجعات عهدة المندوب</h4><p class="muted">المندوب ينشئ الطلب فقط. لا يتغير المخزون أو الحسابات إلا بعد اعتماد موظف الشركة أو المدير.</p>
 <div id="repReturnCreateBox" class="finance-section hidden"><h5>إنشاء طلب مرتجع</h5><div class="grid">
 <div><label>نوع المرتجع</label><select id="repReturnType" onchange="repReturnTypeChanged()"><option value="customer">مرتجع من عميل (يعود لمخزن المندوب)</option><option value="company">مرتجع إلى مخزن الشركة</option></select></div>
 <div><label>فاتورة البيع الأصلية</label><select id="repReturnSale" onchange="repReturnLoadLines()"><option value="">اختر الفاتورة</option></select></div>
@@ -105,7 +105,7 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <div><label>العملة</label><select id="invCurrency"><option value="EGP">جنيه مصري</option></select></div>
 </div>
 <div class="scroll"><table id="invoiceTable"><thead><tr><th>الصنف / البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th class="no-print">حذف</th></tr></thead><tbody id="invoiceRows"></tbody></table></div>
-<div class="invoice-actions no-print"><button type="button" onclick="addInvoiceRow()">إضافة صنف</button><button id="saveInvoiceBtn" type="button" onclick="saveInvoice()">حفظ الفاتورة</button><button id="cancelSaleEditBtn" type="button" class="secondary hidden" onclick="cancelSaleEdit()">إلغاء تعديل الفاتورة</button><button type="button" style="background:#168b55" onclick="sendInvoiceImageToPhone()">إرسال صورة الفاتورة للعميل</button><button type="button" style="background:#0b7285" onclick="sendInvoicePdfToPhone()">إرسال PDF للعميل</button><button type="button" style="background:#075e54" onclick="sendInvoicePdfToCompanyGroup()">إرسال PDF الفاتورة للجروب</button><button type="button" class="secondary" onclick="loadSalesArchive()">أرشيف الفواتير</button></div><p id="salesmsg" class="msg no-print"></p><div id="salesArchive" class="no-print hidden"><h3>أرشيف الفواتير</h3><div class="scroll"><table><thead><tr><th>رقم الفاتورة</th><th>اسم العميل</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>العملة</th><th>الإجراءات</th></tr></thead><tbody id="archiveRows"></tbody></table></div></div>
+<div class="invoice-actions no-print"><button type="button" onclick="addInvoiceRow()">إضافة صنف</button><button id="saveInvoiceBtn" type="button" onclick="saveInvoice()">حفظ الفاتورة</button><button id="cancelSaleEditBtn" type="button" class="secondary hidden" onclick="cancelSaleEdit()">إلغاء تعديل الفاتورة</button><button type="button" style="background:#168b55" onclick="sendInvoiceImageToPhone()">إرسال صورة الفاتورة للعميل</button><button type="button" style="background:#0b7285" onclick="sendInvoicePdfToPhone()">إرسال PDF للعميل</button><button type="button" style="background:#075e54" onclick="sendInvoicePdfToCompanyGroup()">إرسال PDF الفاتورة للجروب</button><button type="button" class="secondary" onclick="loadSalesArchive()">أرشيف الفواتير</button></div><p id="salesmsg" class="msg no-print"></p><div id="salesArchive" class="no-print hidden"><h3>أرشيف الفواتير</h3><div class="scroll"><table><thead><tr><th>رقم الفاتورة</th><th>اسم العميل</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>العملة</th><th>أُنشئت بواسطة</th><th>الإجراءات</th></tr></thead><tbody id="archiveRows"></tbody></table></div></div>
 <div class="invoice-total"><div><b>الإجمالي</b><strong id="invGrand">0.00</strong></div><div><b>المدفوع</b><input id="invPaid" type="number" min="0" value="0" oninput="calcInvoice()" style="max-width:140px"></div><div><b>المتبقي</b><strong id="invDue">0.00</strong></div></div><div class="invoice-notes"><label for="invNotes">ملاحظات</label><textarea id="invNotes" rows="3" placeholder="اكتب أي ملاحظات خاصة بالفاتورة هنا..."></textarea></div><div style="margin-top:28px;border-top:1px solid #aaa;padding-top:10px;text-align:center;font-weight:800">شكرًا لتعاملكم معنا</div>
 </div><p class="muted no-print">راجع الأصناف والكميات والأسعار قبل الحفظ. الحفظ يخصم المخزون من قاعدة البيانات من خلال عملية واحدة.</p></div>
 <div id="returns" class="card hidden">
@@ -373,6 +373,31 @@ function printRepCustomerStatement(){
  const source=$('repCustomerStatementPrint');if(!source)return;
  const w=window.open('','_blank','width=1000,height=750');if(!w){alert('اسمح بفتح النوافذ المنبثقة ثم أعد الطباعة.');return;}
  w.document.open();w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب عميل</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#111;padding:12px}h3,h4{text-align:center}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #777;padding:8px;text-align:right}.finance-stats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.finance-stat{border:1px solid #aaa;padding:9px;min-width:150px;flex:1}.finance-stat b,.finance-stat strong{display:block;margin-bottom:5px}</style></head><body>${source.innerHTML}</body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
+}
+
+
+async function sendRepCustomerStatementWhatsApp(){
+ if(!currentSalesRep||!currentRepCustomerStatement){alert('اعرض كشف حساب العميل أولاً.');return;}
+ const {customer,from,to,balance}=currentRepCustomerStatement;
+ const phone=String(customer.whatsapp||customer.phone||'').replace(/[^0-9]/g,'');
+ if(!phone){alert('لا يوجد رقم واتساب أو هاتف مسجل لهذا العميل.');return;}
+ if(typeof html2pdf!=='function'){alert('مكتبة PDF غير متاحة. تحقق من اتصال الإنترنت.');return;}
+ const area=$('repCustomerStatementPrint');
+ const clone=area.cloneNode(true);clone.classList.remove('hidden');clone.style.cssText='display:block!important;background:#fff;color:#111;padding:18px;width:100%;direction:rtl;font-family:Tahoma,Arial,sans-serif';
+ const filename='كشف_حساب_'+String(customer.name||'عميل').replace(/[\\/:*?"<>|]/g,'_')+'.pdf';
+ try{
+   const blob=await html2pdf().set({margin:8,filename,image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#fff'},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}}).from(clone).outputPdf('blob');
+   const file=new File([blob],filename,{type:'application/pdf'});
+   const message='كشف حساب '+customer.name+' من '+(from||'بداية التعامل')+' إلى '+(to||'اليوم')+' | الرصيد: '+Number(balance||0).toLocaleString('ar-EG')+' جنيه';
+   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+     await navigator.share({files:[file],title:'كشف حساب '+customer.name,text:message});
+     return;
+   }
+   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   const waPhone=phone.startsWith('0')?'20'+phone.slice(1):phone;
+   window.open('https://wa.me/'+waPhone+'?text='+encodeURIComponent(message),'_blank');
+   alert('تم تنزيل كشف الحساب وفتح محادثة العميل. أرفق ملف PDF الذي تم تنزيله داخل واتساب ثم أرسله.');
+ }catch(e){if(e?.name==='AbortError')return;alert('تعذر تجهيز أو مشاركة كشف الحساب: '+(e.message||e));}
 }
 
 async function submitRepCollection(){
@@ -895,11 +920,32 @@ async function saveInvoice(){
 async function loadSalesArchive(){
   if(!sb)return;
   $('salesArchive').classList.remove('hidden');
-  $('archiveRows').innerHTML='<tr><td colspan="8">جارٍ تحميل الأرشيف...</td></tr>';
-  const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency').order('invoice_date',{ascending:false}).limit(100);
-  if(error){$('archiveRows').innerHTML='<tr><td colspan="8">تعذر تحميل الأرشيف: '+esc(error.message)+'</td></tr>';return}
+  $('archiveRows').innerHTML='<tr><td colspan="9">جارٍ تحميل الأرشيف...</td></tr>';
+  let query=sb.from('sales').select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency,created_by,sales_rep_id').order('invoice_date',{ascending:false}).limit(300);
+  // واجهة المندوب تعرض فواتيره فقط، وليس أرشيف الشركة بالكامل.
+  if(currentSalesRep) query=query.eq('sales_rep_id',currentSalesRep.id);
+  const {data,error}=await query;
+  if(error){$('archiveRows').innerHTML='<tr><td colspan="9">تعذر تحميل الأرشيف: '+esc(error.message)+'</td></tr>';return}
+  const rows=data||[];
   const customerNames=new Map(customersCache.map(c=>[String(c.id),c.name]));
-  $('archiveRows').innerHTML=(data||[]).map(x=>{const id=String(x.id).replace(/'/g,'');const editBtn=role==='admin'?` <button type="button" onclick="editSaleInvoice('${id}')">تعديل الفاتورة</button> <button type="button" style="background:#a11" onclick="deleteArchivedSale('${id}')">مسح الفاتورة</button>`:'';return `<tr><td>${esc(x.invoice_number)}</td><td>${esc(customerNames.get(String(x.customer_id))||'غير محدد')}</td><td>${esc(x.invoice_date)}</td><td>${Number(x.total_amount||0).toLocaleString()}</td><td>${Number(x.paid_amount||0).toLocaleString()}</td><td>${Number(x.remaining_amount||0).toLocaleString()}</td><td>${esc(x.currency)}</td><td><button type="button" class="secondary" onclick="showSaleDetails('${id}')">عرض</button> <button type="button" onclick="printArchivedSale('${id}')">PDF</button> <button type="button" style="background:#168b55" onclick="sendArchivedSaleImageToPhone('${id}')">إرسال صورة للعميل</button> <button type="button" style="background:#0b7285" onclick="sendArchivedSalePdfToPhone('${id}')">إرسال PDF للعميل</button> <button type="button" style="background:#075e54" onclick="sendArchivedSalePdfToCompanyGroup('${id}')">إرسال PDF للجروب</button>${editBtn}</td></tr>`}).join('')||'<tr><td colspan="8">لا توجد فواتير محفوظة.</td></tr>';
+  const creatorIds=[...new Set(rows.map(x=>x.created_by).filter(Boolean).map(String))];
+  const creatorNames=new Map();
+  if(creatorIds.length){
+    const [repResult,roleResult,profileResult]=await Promise.all([
+      sb.from('sales_reps').select('user_id,name,username').in('user_id',creatorIds),
+      sb.from('user_roles').select('user_id,role,username').in('user_id',creatorIds),
+      sb.from('hr_employee_profiles').select('user_id,employee_name').in('user_id',creatorIds)
+    ]);
+    (repResult.data||[]).forEach(u=>creatorNames.set(String(u.user_id),'مندوب: '+(u.name||u.username||'بدون اسم')));
+    (profileResult.data||[]).forEach(u=>{if(!creatorNames.has(String(u.user_id))&&u.employee_name)creatorNames.set(String(u.user_id),'موظف: '+u.employee_name)});
+    (roleResult.data||[]).forEach(u=>{if(!creatorNames.has(String(u.user_id)))creatorNames.set(String(u.user_id),(u.role==='admin'?'المدير':u.role==='employee'?'موظف':'مستخدم')+(u.username?' - '+u.username:''))});
+  }
+  $('archiveRows').innerHTML=rows.map(x=>{
+    const id=String(x.id).replace(/'/g,'');
+    const createdBy=x.created_by?creatorNames.get(String(x.created_by))||'مستخدم مسجل (تعذر جلب الاسم)':'غير مسجل في الفاتورة';
+    const editBtn=role==='admin'?` <button type="button" onclick="editSaleInvoice('${id}')">تعديل الفاتورة</button> <button type="button" style="background:#a11" onclick="deleteArchivedSale('${id}')">مسح الفاتورة</button>`:'';
+    return `<tr><td>${esc(x.invoice_number)}</td><td>${esc(customerNames.get(String(x.customer_id))||'غير محدد')}</td><td>${esc(x.invoice_date)}</td><td>${Number(x.total_amount||0).toLocaleString()}</td><td>${Number(x.paid_amount||0).toLocaleString()}</td><td>${Number(x.remaining_amount||0).toLocaleString()}</td><td>${esc(x.currency)}</td><td>${esc(createdBy)}</td><td><button type="button" class="secondary" onclick="showSaleDetails('${id}')">عرض</button> <button type="button" onclick="printArchivedSale('${id}')">PDF</button> <button type="button" style="background:#168b55" onclick="sendArchivedSaleImageToPhone('${id}')">إرسال صورة للعميل</button> <button type="button" style="background:#0b7285" onclick="sendArchivedSalePdfToPhone('${id}')">إرسال PDF للعميل</button> <button type="button" style="background:#075e54" onclick="sendArchivedSalePdfToCompanyGroup('${id}')">إرسال PDF للجروب</button>${editBtn}</td></tr>`
+  }).join('')||'<tr><td colspan="9">لا توجد فواتير محفوظة.</td></tr>';
 }
 async function deleteArchivedSale(id){
   if(role!=='admin'){alert('مسح الفواتير متاح للمدير فقط.');return;}

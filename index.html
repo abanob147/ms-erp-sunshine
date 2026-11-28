@@ -79,15 +79,6 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <div class="finance-section" data-admin="1"><h4>تحويل بضاعة بين المخازن</h4><div class="grid"><div><label>الصنف</label><select id="transferItem"><option value="">اختر الصنف</option></select></div><div><label>من مخزن</label><select id="transferFrom"><option value="">اختر المخزن المصدر</option></select></div><div><label>إلى مخزن</label><select id="transferTo"><option value="">اختر المخزن المستلم</option></select></div><div><label>الكمية</label><input id="transferQty" type="number" min="0.001" step="0.001" value="1"></div><div><label>تاريخ التحويل</label><input id="transferDate" type="date"></div><div><label>ملاحظات</label><input id="transferNotes" placeholder="اختياري"></div></div><button type="button" onclick="transferWarehouseStock()">تنفيذ التحويل</button><p id="transferMsg" class="msg"></p></div>
 <div class="finance-section"><h4>سجل التحويلات وحركات المخزون</h4><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>الصنف</th><th>من مخزن</th><th>إلى مخزن</th><th>الكمية</th><th>ملاحظات</th></tr></thead><tbody id="warehouseMoves"><tr><td colspan="7">جارٍ التحميل...</td></tr></tbody></table></div></div></div><div id="sales-reps" class="card hidden"><h3>إدارة حسابات مندوبي المبيعات فقط</h3><p class="muted">هذه الصفحة مخصصة للمندوبين فقط، ولا تظهر حساباتهم في إدارة حسابات موظفي الشركة. كل مندوب له حساب دخول مستقل وكشف مديونية خاص. مبيعاته تُسجل باسمه، والتحصيل يتم من خلال سند قبض في الحسابات والخزينة.</p><div class="finance-section"><h4>إضافة مندوب جديد</h4><div class="grid"><div><label>اسم المندوب</label><input id="repName"></div><div><label>رقم الهاتف</label><input id="repPhone"></div><div><label>العنوان</label><input id="repAddress"></div><div><label>اسم المستخدم (إنجليزي)</label><input id="repUsername" autocomplete="off"></div><div><label>كلمة المرور (8 أحرف على الأقل)</label><input id="repPassword" type="password" autocomplete="new-password"></div></div><div class="invoice-actions"><button type="button" onclick="createSalesRep()">إنشاء حساب المندوب</button><button type="button" class="secondary" onclick="loadSalesReps()">تحديث القائمة</button></div><p id="repMsg" class="msg"></p></div><div class="finance-section"><h4>المندوبون المسجلون</h4><p class="muted">زر مسح المندوب يتفعّل فقط بعد سداد المديونية بالكامل وتسوية أي رصيد دائن. المسح هنا إيقاف للحساب من القائمة مع الاحتفاظ بالفواتير والتحصيلات وكشف الحساب السابق.</p><div class="scroll"><table><thead><tr><th>اسم المندوب</th><th>اسم المستخدم</th><th>الهاتف</th><th>مخزن السيارة</th><th>إجمالي المديونية</th><th>الإجراءات</th></tr></thead><tbody id="repRows"><tr><td colspan="5">جارٍ تحميل المندوبين...</td></tr></tbody></table></div></div><div class="finance-section"><p class="muted">تم نقل تسجيل التحصيل إلى صفحة «تحصيلات المندوبين». لا تُرحّل أي مديونية إلى حساب العميل أو المندوب إلا بعد اعتماد موظف الشركة للتحصيل.</p></div><div class="finance-section"><h4>كشف حساب المندوب</h4><div class="grid"><div><label>اختر المندوب</label><select id="repStatementSelect" onchange="loadSalesRepStatement()"><option value="">اختر المندوب</option></select></div></div><div class="invoice-actions"><button type="button" class="secondary" onclick="exportSalesRepStatementPdf()">تحميل كشف الحساب PDF</button></div><div id="repStatementPrintArea"><h3 style="text-align:center">صن شاين للاستيراد والتصدير - كشف حساب مندوب</h3><div id="repStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>اسم المندوب البائع</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repStatementRows"><tr><td colspan="6">اختر مندوبًا لعرض كشف حسابه.</td></tr></tbody></table></div></div></div></div><div id="shipments" class="card hidden"><h3>شحنات الاستيراد</h3><p class="muted">قيمة الفاتورة بالدولار الأمريكي، ويُحوّلها النظام تلقائيًا إلى الجنيه المصري بسعر الدولار المباشر عند توفر الإنترنت. يمكنك تعديل سعر الصرف يدويًا عند الحاجة. تُحفظ قيمة الصرف مع الشحنة حتى لا تتغير تكلفتها التاريخية.</p><div id="shipmentAlerts" class="hidden" role="status" style="margin:12px 0;padding:14px;border:1px solid #e7a23b;background:#fff7e8;color:#75420b;border-radius:10px;line-height:1.8"></div><div class="grid"><div><label>اسم الشحنة</label><input id="sname"></div><div><label>تاريخ الوصول المتوقع</label><input id="arrival" type="date"></div><div><label>رقم الحاوية</label><input id="container"></div><div><label>رقم بوليصة الشحن</label><input id="bl"></div><div><label>قيمة الفاتورة بالدولار الأمريكي</label><input id="invoice" type="number" min="0" step="0.01"></div><div><label>عملة الفاتورة</label><input id="currency" value="دولار أمريكي (USD)" readonly></div><div><label>سعر الدولار مقابل الجنيه المصري</label><input id="usdRate" type="number" min="0.0001" step="0.0001" placeholder="جارٍ جلب سعر الصرف..." value=""></div><div><label>قيمة الفاتورة بالجنيه المصري (تحويل تلقائي)</label><input id="invoiceEgp" type="number" readonly value="0"></div><div><label>حالة سعر الصرف</label><input id="rateStatus" value="جارٍ جلب سعر الدولار..." readonly></div><div><label>تكلفة الجمارك (جنيه مصري)</label><input id="customsCost" type="number" min="0" step="0.01" value="0"></div><div><label>تكلفة الشحن البحري (جنيه مصري)</label><input id="seaFreight" type="number" min="0" step="0.01" value="0"></div><div><label>مصروفات التخليص (جنيه مصري)</label><input id="clearanceCost" type="number" min="0" step="0.01" value="0"></div><div><label>إجمالي التكاليف بالجنيه المصري</label><input id="landed" type="number" min="0" step="0.01" readonly value="0"></div></div><div class="invoice-actions"><button id="shipmentSaveBtn" type="button" onclick="addShipment()">حفظ الشحنة</button><button id="shipmentCancelBtn" class="secondary hidden" type="button" onclick="cancelShipmentEdit()">إلغاء التعديل</button></div><p id="shipmsg" class="msg"></p><div class="scroll"><table><thead><tr><th>الشحنة</th><th>الوصول</th><th>الحاوية</th><th>البوليصة</th><th>قيمة الفاتورة (USD)</th><th>سعر الدولار</th><th>قيمة الفاتورة (EGP)</th><th>الجمارك (EGP)</th><th>الشحن البحري (EGP)</th><th>التخليص (EGP)</th><th>إجمالي التكاليف (EGP)</th><th>الإجراءات</th></tr></thead><tbody id="shiprows"></tbody></table></div></div>
 <div id="rep-collections" class="card hidden"><h3>تحصيلات المندوبين</h3><p class="muted">يسجل المندوب المبلغ الذي استلمه من العميل. تظل العملية معلّقة ولا تؤثر في كشف حساب العميل أو المندوب أو الخزينة حتى يعتمدها موظف الشركة.</p>
-<div id="rep-visits-page" class="card hidden"><div id="repVisitsSection" class="finance-section">
-<h4>زيارات العملاء</h4>
-<p class="muted">تظهر قائمة عملائك المسجلين فقط. حدّث موقعك أثناء وجودك عند العميل؛ زر «تمت الزيارة» لا يظهر إلا داخل نطاق 100 متر من موقع العميل المسجل.</p>
-<div class="invoice-actions"><button type="button" onclick="repVisitsUpdateLocation()">تحديث موقعي الحالي</button><button type="button" class="secondary" onclick="repVisitsLoad()">تحديث قائمة العملاء</button></div>
-<p id="repVisitsLocationStatus" class="msg" aria-live="polite">لم يتم تحديد موقعك بعد.</p>
-<div class="scroll"><table><thead><tr><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>المسافة التقريبية</th><th>حالة الزيارة</th><th>الإجراء</th></tr></thead><tbody id="repVisitsCustomerRows"><tr><td colspan="6">جارٍ تحميل العملاء...</td></tr></tbody></table></div>
-<h5 style="margin-top:18px">كشف زياراتي</h5>
-<div class="scroll"><table><thead><tr><th>التاريخ والوقت</th><th>العميل</th><th>المسافة وقت الزيارة</th><th>دقة الموقع</th><th>الموقع المسجل</th></tr></thead><tbody id="repVisitsLedgerRows"><tr><td colspan="5">جارٍ تحميل سجل الزيارات...</td></tr></tbody></table></div>
-</div></div>
 <div id="repCollectionSubmit" class="finance-section hidden"><h4>تسجيل تحصيل من عميل</h4><div class="grid"><div><label>العميل</label><select id="repCollectionCustomer"><option value="">اختر العميل</option></select></div><div><label>المبلغ المقبوض (جنيه)</label><input id="repCollectionAmount" type="number" min="0.01" step="0.01" placeholder="0.00"></div><div><label>تاريخ التحصيل</label><input id="repCollectionDate" type="date"></div><div><label>ملاحظات</label><input id="repCollectionNotes" placeholder="اختياري"></div></div><button type="button" onclick="submitRepCollection()">تسجيل التحصيل وإرساله للشركة</button><p id="repCollectionMsg" class="msg"></p></div>
 <div id="repOwnStatementSection" class="finance-section hidden"><h4>كشف حساب المندوب</h4><div id="repOwnBalance" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>اسم المندوب</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repOwnStatementRows"></tbody></table></div></div>
 <div id="repCustomerStatementSection" class="finance-section hidden"><h4>كشف حساب عملاء المندوب</h4><p class="muted">اختر عميلاً تابعاً لحسابك لعرض كشف حسابه وطباعته أو حفظه PDF.</p><div class="grid"><div><label>العميل</label><select id="repCustomerStatementSelect"><option value="">اختر أحد عملائك</option></select></div><div><label>من تاريخ</label><input id="repCustomerStatementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="repCustomerStatementTo" type="date"></div></div><div class="invoice-actions"><button type="button" onclick="loadRepCustomerStatement()">عرض كشف الحساب</button><button type="button" class="secondary" onclick="printRepCustomerStatement()">طباعة / حفظ PDF</button><button type="button" style="background:#168b55" onclick="sendRepCustomerStatementWhatsApp()">إرسال كشف الحساب واتساب</button></div><p id="repCustomerStatementMsg" class="msg" aria-live="polite"></p><div id="repCustomerStatementPrint" class="hidden"><div style="display:flex;align-items:center;justify-content:center;gap:18px;border-bottom:2px solid #d41470;padding:8px 0 14px;margin-bottom:14px"><img id="repCustomerStatementLogo" alt="شعار الشركة" style="width:115px;height:85px;object-fit:contain;display:none"><div><h3 style="text-align:center;margin:0 0 8px">صن شاين للاستيراد والتصدير</h3><h4 style="text-align:center;margin:0">كشف حساب عميل</h4></div></div><div id="repCustomerStatementMeta"></div><div id="repCustomerStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repCustomerStatementRows"></tbody></table></div><p>الرصيد مدين إذا كان موجباً، ودائن إذا كان سالباً. جميع القيم بالجنيه المصري.</p></div></div><div id="repReturnRequestSection" class="finance-section hidden"><h4>طلبات مرتجعات عهدة المندوب</h4><p class="muted">المندوب ينشئ الطلب فقط. لا يتغير المخزون أو الحسابات إلا بعد اعتماد موظف الشركة أو المدير.</p>
@@ -131,7 +122,17 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 </div><div class="invoice-actions"><button type="button" onclick="returnSubmitRequest()">إرسال طلب للمدير</button><button type="button" class="secondary" onclick="returnLoadSales()">تحديث الفواتير</button></div><p id="returnMsg" class="msg"></p></div>
 <div class="finance-section"><h4>طلبات المرتجعات</h4><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الفاتورة</th><th>الصنف</th><th>الكمية</th><th>قيمة المرتجع</th><th>حالة الطلب</th><th>حالة رصيد العميل</th><th>الإجراء</th></tr></thead><tbody id="returnRows"><tr><td colspan="8">جارٍ التحميل...</td></tr></tbody></table></div></div>
 <p class="muted">ملاحظة: تنفيذ التسوية المالية يتطلب تشغيل تحديث SQL الخاص بالمرتجعات في Supabase أولًا. قيمة المرتجع تُسجل كرصيد دائن للعميل ولا تُصرف نقدًا من الخزينة تلقائيًا.</p>
-</div><div id="placeholder" class="card hidden"><h3 id="placeholderTitle"></h3><p class="muted">هذه الوحدة في مرحلة التوصيل بقاعدة البيانات.</p></div></main></div></section></div>
+</div><div id="placeholder" class="card hidden"><h3 id="placeholderTitle"></h3><p class="muted">هذه الوحدة في مرحلة التوصيل بقاعدة البيانات.</p></div><div id="rep-visits-page" class="card hidden"><div id="repVisitsSection" class="finance-section">
+<h4>زيارات العملاء</h4>
+<div id="repVisitsAdminFilter" class="grid hidden"><div><label>عرض زيارات المندوب</label><select id="repVisitsAdminRepSelect" onchange="repVisitsLoad()"><option value="">جميع المندوبين</option></select></div></div>
+<p class="muted">تظهر قائمة عملائك المسجلين فقط. حدّث موقعك أثناء وجودك عند العميل؛ زر «تمت الزيارة» لا يظهر إلا داخل نطاق 100 متر من موقع العميل المسجل.</p>
+<div class="invoice-actions"><button type="button" onclick="repVisitsUpdateLocation()">تحديث موقعي الحالي</button><button type="button" class="secondary" onclick="repVisitsLoad()">تحديث قائمة العملاء</button></div>
+<p id="repVisitsLocationStatus" class="msg" aria-live="polite">لم يتم تحديد موقعك بعد.</p>
+<div class="scroll"><table><thead><tr><th>العميل</th><th>الهاتف</th><th>العنوان</th><th>المسافة التقريبية</th><th>حالة الزيارة</th><th>الإجراء</th></tr></thead><tbody id="repVisitsCustomerRows"><tr><td colspan="6">جارٍ تحميل العملاء...</td></tr></tbody></table></div>
+<h5 style="margin-top:18px">كشف زياراتي</h5>
+<div class="scroll"><table><thead><tr><th>التاريخ والوقت</th><th>العميل</th><th>المسافة وقت الزيارة</th><th>دقة الموقع</th><th>الموقع المسجل</th></tr></thead><tbody id="repVisitsLedgerRows"><tr><td colspan="5">جارٍ تحميل سجل الزيارات...</td></tr></tbody></table></div>
+</div></div>
+</main></div></section></div>
 <script>
 let sb=null,role=null,itemsCache=[],warehousesCache=[],warehouseBalancesCache=[],customersCache=[],salesRepsCache=[],currentSalesRep=null,pendingSaleRequestId=null,editingItemId=null,editingCustomerId=null,editingSaleId=null;const $=id=>document.getElementById(id);
 function newSaleRequestId(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
@@ -322,12 +323,22 @@ async function repVisitsUpdateLocation(){
 }
 async function repVisitsLoad(){
  const section=$('repVisitsSection'),host=$('repVisitsCustomerRows');
- if(!section||!currentSalesRep||!sb)return;
+ const isAdmin=role==='admin',isRep=!!currentSalesRep;
+ if(!section||(!isAdmin&&!isRep)||!sb)return;
  section.classList.remove('hidden');
- host.innerHTML='<tr><td colspan="6">جارٍ تحميل عملائك...</td></tr>';
- const {data,error}=await sb.from('customers')
-   .select('id,name,phone,address,location_latitude,location_longitude')
-   .eq('sales_rep_id',currentSalesRep.id).order('name');
+ const filter=$('repVisitsAdminFilter');
+ if(filter)filter.classList.toggle('hidden',!isAdmin);
+ const repSelect=$('repVisitsAdminRepSelect');
+ if(isAdmin&&repSelect){
+   const old=repSelect.value;
+   repSelect.innerHTML='<option value="">جميع المندوبين</option>'+salesRepsCache.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
+   if([...repSelect.options].some(o=>o.value===old))repSelect.value=old;
+ }
+ host.innerHTML='<tr><td colspan="6">جارٍ تحميل العملاء...</td></tr>';
+ let q=sb.from('customers').select('id,name,phone,address,sales_rep_id,location_latitude,location_longitude').order('name');
+ if(isRep)q=q.eq('sales_rep_id',currentSalesRep.id);
+ else if(repSelect?.value)q=q.eq('sales_rep_id',Number(repSelect.value));
+ const {data,error}=await q;
  if(error){host.innerHTML=`<tr><td colspan="6">تعذر تحميل العملاء: ${esc(error.message)}</td></tr>`;return}
  window.repVisitsCustomers=data||[];
  repVisitsRenderCustomers();
@@ -335,15 +346,16 @@ async function repVisitsLoad(){
 }
 function repVisitsRenderCustomers(){
  const host=$('repVisitsCustomerRows');if(!host)return;
- const rows=window.repVisitsCustomers||[];
+ const rows=window.repVisitsCustomers||[],isAdmin=role==='admin';
  host.innerHTML=rows.map(c=>{
    const hasCoords=c.location_latitude!==null&&c.location_latitude!==undefined&&c.location_longitude!==null&&c.location_longitude!==undefined&&Number.isFinite(Number(c.location_latitude))&&Number.isFinite(Number(c.location_longitude));
    const d=hasCoords&&repVisitsCurrentPosition?repVisitsDistanceMeters(repVisitsCurrentPosition.latitude,repVisitsCurrentPosition.longitude,Number(c.location_latitude),Number(c.location_longitude)):null;
    const inside=Number.isFinite(d)&&d<=REP_VISIT_RADIUS_METERS;
-   const dist=Number.isFinite(d)?repVisitsFormatDistance(d):hasCoords?'حدّث موقعك':'لا يوجد موقع مسجل';
-   const action=inside?`<button type="button" style="background:#168b55" onclick="repVisitsMark('${String(c.id)}')">تمت الزيارة</button>`:hasCoords?'<span class="muted">زر الزيارة غير متاح خارج النطاق</span>':'<span class="muted">سجّل موقع العميل أولاً</span>';
-   return `<tr><td>${esc(c.name||'')}</td><td>${esc(c.phone||'—')}</td><td>${esc(c.address||'—')}</td><td>${dist}</td><td>${inside?'<span style="color:#168b55;font-weight:800">داخل نطاق العميل</span>':'—'}</td><td>${action}</td></tr>`;
- }).join('')||'<tr><td colspan="6">لا يوجد عملاء مرتبطون بحسابك.</td></tr>';
+   const dist=Number.isFinite(d)?repVisitsFormatDistance(d):hasCoords?'الموقع مسجل':'لا يوجد موقع مسجل';
+   const repName=salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—';
+   const action=isAdmin?esc(repName):(inside?`<button type="button" style="background:#168b55" onclick="repVisitsMark('${String(c.id)}')">تمت الزيارة</button>`:hasCoords?'<span class="muted">زر الزيارة غير متاح خارج النطاق</span>':'<span class="muted">سجّل موقع العميل أولاً</span>');
+   return `<tr><td>${esc(c.name||'')}</td><td>${esc(c.phone||'—')}</td><td>${esc(c.address||'—')}</td><td>${dist}</td><td>${isAdmin?repName:(inside?'<span style="color:#168b55;font-weight:800">داخل نطاق العميل</span>':'—')}</td><td>${action}</td></tr>`;
+ }).join('')||'<tr><td colspan="6">لا يوجد عملاء مرتبطون بهذا الاختيار.</td></tr>';
 }
 async function repVisitsMark(customerId){
  if(!currentSalesRep||!repVisitsCurrentPosition){alert('حدّث موقعك الحالي أولاً.');return}
@@ -364,15 +376,18 @@ async function repVisitsMark(customerId){
  await repVisitsLoadLedger();
 }
 async function repVisitsLoadLedger(){
- const host=$('repVisitsLedgerRows');if(!host||!currentSalesRep||!sb)return;
+ const host=$('repVisitsLedgerRows'),isAdmin=role==='admin';
+ if(!host||(!currentSalesRep&&!isAdmin)||!sb)return;
  host.innerHTML='<tr><td colspan="5">جارٍ تحميل سجل الزيارات...</td></tr>';
- const {data,error}=await sb.from('rep_customer_visits')
-   .select('id,customer_id,visited_at,distance_m,accuracy_m,latitude,longitude')
-   .eq('sales_rep_id',currentSalesRep.id).order('visited_at',{ascending:false}).limit(500);
- if(error){host.innerHTML=`<tr><td colspan="5">تعذر تحميل سجل الزيارات: ${esc(error.message)}</td></tr>`;return}
+ let q=sb.from('rep_customer_visits').select('id,sales_rep_id,customer_id,visited_at,distance_m,accuracy_m,latitude,longitude').order('visited_at',{ascending:false}).limit(1000);
+ if(currentSalesRep)q=q.eq('sales_rep_id',currentSalesRep.id);
+ else if($('repVisitsAdminRepSelect')?.value)q=q.eq('sales_rep_id',Number($('repVisitsAdminRepSelect').value));
+ const {data,error}=await q;
+ if(error){host.innerHTML=`<tr><td colspan="5">تعذر تحميل سجل الزيارات: ${esc(error.message)} — تأكد من صلاحيات قراءة الأرشيف.</td></tr>`;return}
  const ids=[...new Set((data||[]).map(x=>x.customer_id))];let names=new Map();
- if(ids.length){const q=await sb.from('customers').select('id,name').in('id',ids);if(!q.error)names=new Map((q.data||[]).map(c=>[String(c.id),c.name]));}
- host.innerHTML=(data||[]).map(v=>`<tr><td>${esc(new Date(v.visited_at).toLocaleString('ar-EG'))}</td><td>${esc(names.get(String(v.customer_id))||('عميل #'+v.customer_id))}</td><td>${repVisitsFormatDistance(Number(v.distance_m||0))}</td><td>${Math.round(Number(v.accuracy_m||0))} متر</td><td><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(v.latitude+','+v.longitude)}">فتح الموقع</a></td></tr>`).join('')||'<tr><td colspan="5">لم يتم تسجيل زيارات حتى الآن.</td></tr>';
+ if(ids.length){const q2=await sb.from('customers').select('id,name').in('id',ids);if(!q2.error)names=new Map((q2.data||[]).map(c=>[String(c.id),c.name]));}
+ const reps=new Map(salesRepsCache.map(r=>[String(r.id),r.name]));
+ host.innerHTML=(data||[]).map(v=>`<tr><td>${esc(new Date(v.visited_at).toLocaleString('ar-EG'))}</td><td>${esc(names.get(String(v.customer_id))||('عميل #'+v.customer_id))}${isAdmin?' — '+esc(reps.get(String(v.sales_rep_id))||'مندوب'):''}</td><td>${repVisitsFormatDistance(Number(v.distance_m||0))}</td><td>${Math.round(Number(v.accuracy_m||0))} متر</td><td><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(v.latitude+','+v.longitude)}">فتح الموقع</a></td></tr>`).join('')||'<tr><td colspan="5">لا توجد زيارات مسجلة حتى الآن.</td></tr>';
 }
 async function loadRepCollections(){
  if(!sb)return;
@@ -3118,7 +3133,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 
 <script id="sunshine-rep-visits-navigation">
 function openRepVisitsPage(btn){
- if(!currentSalesRep){alert('نظام زيارات العملاء متاح من حساب المندوب فقط.');return;}
+ if(!currentSalesRep&&role!=='admin'){alert('نظام زيارات العملاء متاح للمدير والمندوب فقط.');return;}
  document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));
  if(btn)btn.classList.add('active');
  ['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps','rep-collections','rep-returns','rep-visits-page','placeholder'].forEach(id=>document.getElementById(id)?.classList.add('hidden'));
@@ -3127,7 +3142,7 @@ function openRepVisitsPage(btn){
  repVisitsLoad();
 }
 document.addEventListener('DOMContentLoaded',()=>{
- const sync=()=>{const b=document.getElementById('repVisitsNav');if(b)b.style.display=currentSalesRep?'':'none';};
+ const sync=()=>{const b=document.getElementById('repVisitsNav');if(b)b.style.display=(currentSalesRep||role==='admin')?'':'none';};
  sync();setInterval(sync,1200);
 });
 </script>

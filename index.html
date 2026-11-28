@@ -80,8 +80,8 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <div class="finance-section"><h4>سجل التحويلات وحركات المخزون</h4><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>الصنف</th><th>من مخزن</th><th>إلى مخزن</th><th>الكمية</th><th>ملاحظات</th></tr></thead><tbody id="warehouseMoves"><tr><td colspan="7">جارٍ التحميل...</td></tr></tbody></table></div></div></div><div id="sales-reps" class="card hidden"><h3>إدارة حسابات مندوبي المبيعات فقط</h3><p class="muted">هذه الصفحة مخصصة للمندوبين فقط، ولا تظهر حساباتهم في إدارة حسابات موظفي الشركة. كل مندوب له حساب دخول مستقل وكشف مديونية خاص. مبيعاته تُسجل باسمه، والتحصيل يتم من خلال سند قبض في الحسابات والخزينة.</p><div class="finance-section"><h4>إضافة مندوب جديد</h4><div class="grid"><div><label>اسم المندوب</label><input id="repName"></div><div><label>رقم الهاتف</label><input id="repPhone"></div><div><label>العنوان</label><input id="repAddress"></div><div><label>اسم المستخدم (إنجليزي)</label><input id="repUsername" autocomplete="off"></div><div><label>كلمة المرور (8 أحرف على الأقل)</label><input id="repPassword" type="password" autocomplete="new-password"></div></div><div class="invoice-actions"><button type="button" onclick="createSalesRep()">إنشاء حساب المندوب</button><button type="button" class="secondary" onclick="loadSalesReps()">تحديث القائمة</button></div><p id="repMsg" class="msg"></p></div><div class="finance-section"><h4>المندوبون المسجلون</h4><p class="muted">زر مسح المندوب يتفعّل فقط بعد سداد المديونية بالكامل وتسوية أي رصيد دائن. المسح هنا إيقاف للحساب من القائمة مع الاحتفاظ بالفواتير والتحصيلات وكشف الحساب السابق.</p><div class="scroll"><table><thead><tr><th>اسم المندوب</th><th>اسم المستخدم</th><th>الهاتف</th><th>مخزن السيارة</th><th>إجمالي المديونية</th><th>الإجراءات</th></tr></thead><tbody id="repRows"><tr><td colspan="5">جارٍ تحميل المندوبين...</td></tr></tbody></table></div></div><div class="finance-section"><p class="muted">تم نقل تسجيل التحصيل إلى صفحة «تحصيلات المندوبين». لا تُرحّل أي مديونية إلى حساب العميل أو المندوب إلا بعد اعتماد موظف الشركة للتحصيل.</p></div><div class="finance-section"><h4>كشف حساب المندوب</h4><div class="grid"><div><label>اختر المندوب</label><select id="repStatementSelect" onchange="loadSalesRepStatement()"><option value="">اختر المندوب</option></select></div></div><div class="invoice-actions"><button type="button" class="secondary" onclick="exportSalesRepStatementPdf()">تحميل كشف الحساب PDF</button></div><div id="repStatementPrintArea"><h3 style="text-align:center">صن شاين للاستيراد والتصدير - كشف حساب مندوب</h3><div id="repStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>اسم المندوب البائع</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repStatementRows"><tr><td colspan="6">اختر مندوبًا لعرض كشف حسابه.</td></tr></tbody></table></div></div></div></div><div id="shipments" class="card hidden"><h3>شحنات الاستيراد</h3><p class="muted">قيمة الفاتورة بالدولار الأمريكي، ويُحوّلها النظام تلقائيًا إلى الجنيه المصري بسعر الدولار المباشر عند توفر الإنترنت. يمكنك تعديل سعر الصرف يدويًا عند الحاجة. تُحفظ قيمة الصرف مع الشحنة حتى لا تتغير تكلفتها التاريخية.</p><div id="shipmentAlerts" class="hidden" role="status" style="margin:12px 0;padding:14px;border:1px solid #e7a23b;background:#fff7e8;color:#75420b;border-radius:10px;line-height:1.8"></div><div class="grid"><div><label>اسم الشحنة</label><input id="sname"></div><div><label>تاريخ الوصول المتوقع</label><input id="arrival" type="date"></div><div><label>رقم الحاوية</label><input id="container"></div><div><label>رقم بوليصة الشحن</label><input id="bl"></div><div><label>قيمة الفاتورة بالدولار الأمريكي</label><input id="invoice" type="number" min="0" step="0.01"></div><div><label>عملة الفاتورة</label><input id="currency" value="دولار أمريكي (USD)" readonly></div><div><label>سعر الدولار مقابل الجنيه المصري</label><input id="usdRate" type="number" min="0.0001" step="0.0001" placeholder="جارٍ جلب سعر الصرف..." value=""></div><div><label>قيمة الفاتورة بالجنيه المصري (تحويل تلقائي)</label><input id="invoiceEgp" type="number" readonly value="0"></div><div><label>حالة سعر الصرف</label><input id="rateStatus" value="جارٍ جلب سعر الدولار..." readonly></div><div><label>تكلفة الجمارك (جنيه مصري)</label><input id="customsCost" type="number" min="0" step="0.01" value="0"></div><div><label>تكلفة الشحن البحري (جنيه مصري)</label><input id="seaFreight" type="number" min="0" step="0.01" value="0"></div><div><label>مصروفات التخليص (جنيه مصري)</label><input id="clearanceCost" type="number" min="0" step="0.01" value="0"></div><div><label>إجمالي التكاليف بالجنيه المصري</label><input id="landed" type="number" min="0" step="0.01" readonly value="0"></div></div><div class="invoice-actions"><button id="shipmentSaveBtn" type="button" onclick="addShipment()">حفظ الشحنة</button><button id="shipmentCancelBtn" class="secondary hidden" type="button" onclick="cancelShipmentEdit()">إلغاء التعديل</button></div><p id="shipmsg" class="msg"></p><div class="scroll"><table><thead><tr><th>الشحنة</th><th>الوصول</th><th>الحاوية</th><th>البوليصة</th><th>قيمة الفاتورة (USD)</th><th>سعر الدولار</th><th>قيمة الفاتورة (EGP)</th><th>الجمارك (EGP)</th><th>الشحن البحري (EGP)</th><th>التخليص (EGP)</th><th>إجمالي التكاليف (EGP)</th><th>الإجراءات</th></tr></thead><tbody id="shiprows"></tbody></table></div></div>
 <div id="rep-collections" class="card hidden"><h3>تحصيلات المندوبين</h3><p class="muted">يسجل المندوب المبلغ الذي استلمه من العميل. تظل العملية معلّقة ولا تؤثر في كشف حساب العميل أو المندوب أو الخزينة حتى يعتمدها موظف الشركة.</p>
 <div id="repCollectionSubmit" class="finance-section hidden"><h4>تسجيل تحصيل من عميل</h4><div class="grid"><div><label>العميل</label><select id="repCollectionCustomer"><option value="">اختر العميل</option></select></div><div><label>المبلغ المقبوض (جنيه)</label><input id="repCollectionAmount" type="number" min="0.01" step="0.01" placeholder="0.00"></div><div><label>تاريخ التحصيل</label><input id="repCollectionDate" type="date"></div><div><label>ملاحظات</label><input id="repCollectionNotes" placeholder="اختياري"></div></div><button type="button" onclick="submitRepCollection()">تسجيل التحصيل وإرساله للشركة</button><p id="repCollectionMsg" class="msg"></p></div>
-<div id="repOwnStatementSection" class="finance-section hidden"><h4>كشف حساب المندوب</h4><div id="repOwnBalance" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>اسم العميل</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repOwnStatementRows"></tbody></table></div></div>
-<div id="repCustomerStatementSection" class="finance-section hidden"><h4>كشف حساب عملاء المندوب</h4><p class="muted">اختر عميلاً تابعاً لحسابك لعرض كشف حسابه وطباعته أو حفظه PDF.</p><div class="grid"><div><label>العميل</label><select id="repCustomerStatementSelect"><option value="">اختر أحد عملائك</option></select></div><div><label>من تاريخ</label><input id="repCustomerStatementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="repCustomerStatementTo" type="date"></div></div><div class="invoice-actions"><button type="button" onclick="loadRepCustomerStatement()">عرض كشف الحساب</button><button type="button" class="secondary" onclick="printRepCustomerStatement()">طباعة / حفظ PDF</button><button type="button" style="background:#168b55" onclick="sendRepCustomerStatementWhatsApp()">إرسال كشف الحساب واتساب</button></div><p id="repCustomerStatementMsg" class="msg" aria-live="polite"></p><div id="repCustomerStatementPrint" class="hidden"><h3 style="text-align:center">صن شاين للاستيراد والتصدير</h3><h4 style="text-align:center">كشف حساب عميل</h4><div id="repCustomerStatementMeta"></div><div id="repCustomerStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repCustomerStatementRows"></tbody></table></div><p>الرصيد مدين إذا كان موجباً، ودائن إذا كان سالباً. جميع القيم بالجنيه المصري.</p></div></div><div id="repReturnRequestSection" class="finance-section hidden"><h4>طلبات مرتجعات عهدة المندوب</h4><p class="muted">المندوب ينشئ الطلب فقط. لا يتغير المخزون أو الحسابات إلا بعد اعتماد موظف الشركة أو المدير.</p>
+<div id="repOwnStatementSection" class="finance-section hidden"><h4>كشف حساب المندوب</h4><div id="repOwnBalance" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>اسم المندوب</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repOwnStatementRows"></tbody></table></div></div>
+<div id="repCustomerStatementSection" class="finance-section hidden"><h4>كشف حساب عملاء المندوب</h4><p class="muted">اختر عميلاً تابعاً لحسابك لعرض كشف حسابه وطباعته أو حفظه PDF.</p><div class="grid"><div><label>العميل</label><select id="repCustomerStatementSelect"><option value="">اختر أحد عملائك</option></select></div><div><label>من تاريخ</label><input id="repCustomerStatementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="repCustomerStatementTo" type="date"></div></div><div class="invoice-actions"><button type="button" onclick="loadRepCustomerStatement()">عرض كشف الحساب</button><button type="button" class="secondary" onclick="printRepCustomerStatement()">طباعة / حفظ PDF</button><button type="button" style="background:#168b55" onclick="sendRepCustomerStatementWhatsApp()">إرسال كشف الحساب واتساب</button></div><p id="repCustomerStatementMsg" class="msg" aria-live="polite"></p><div id="repCustomerStatementPrint" class="hidden"><div style="display:flex;align-items:center;justify-content:center;gap:18px;border-bottom:2px solid #d41470;padding:8px 0 14px;margin-bottom:14px"><img id="repCustomerStatementLogo" alt="شعار الشركة" style="width:115px;height:85px;object-fit:contain;display:none"><div><h3 style="text-align:center;margin:0 0 8px">صن شاين للاستيراد والتصدير</h3><h4 style="text-align:center;margin:0">كشف حساب عميل</h4></div></div><div id="repCustomerStatementMeta"></div><div id="repCustomerStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repCustomerStatementRows"></tbody></table></div><p>الرصيد مدين إذا كان موجباً، ودائن إذا كان سالباً. جميع القيم بالجنيه المصري.</p></div></div><div id="repReturnRequestSection" class="finance-section hidden"><h4>طلبات مرتجعات عهدة المندوب</h4><p class="muted">المندوب ينشئ الطلب فقط. لا يتغير المخزون أو الحسابات إلا بعد اعتماد موظف الشركة أو المدير.</p>
 <div id="repReturnCreateBox" class="finance-section hidden"><h5>إنشاء طلب مرتجع</h5><div class="grid">
 <div><label>نوع المرتجع</label><select id="repReturnType" onchange="repReturnTypeChanged()"><option value="customer">مرتجع من عميل (يعود لمخزن المندوب)</option><option value="company">مرتجع إلى مخزن الشركة</option></select></div>
 <div id="repReturnSaleWrap"><label>فاتورة البيع الأصلية</label><select id="repReturnSale" onchange="repReturnLoadLines()"><option value="">اختر الفاتورة</option></select></div>
@@ -360,6 +360,13 @@ async function loadRepCustomerStatement(){
  const rows=shown.map(x=>{balance+=x.debit-x.credit;return {...x,balance,invoiceNo:invoiceMap.get(String(x.sale_invoice_id))?.invoice_number||''};});
  const totalDebit=shown.reduce((a,x)=>a+x.debit,0),totalCredit=shown.reduce((a,x)=>a+x.credit,0);
  const fmt=n=>Number(n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const statementLogo=$('repCustomerStatementLogo');
+ if(statementLogo){
+   const companyLogo=document.querySelector('.brand img, header img[alt*=\"شعار\"], .invoice-logo');
+   const logoSrc=companyLogo?.currentSrc||companyLogo?.src||'';
+   if(logoSrc){statementLogo.src=logoSrc;statementLogo.style.display='block';}
+   else {statementLogo.removeAttribute('src');statementLogo.style.display='none';}
+ }
  $('repCustomerStatementMeta').textContent='العميل: '+customer.name+' | الهاتف: '+(customer.phone||'—')+' | المندوب: '+currentSalesRep.name+' | الفترة: '+(from||'من البداية')+' إلى '+(to||'حتى الآن');
  $('repCustomerStatementSummary').innerHTML=`<div class="finance-stat"><b>الرصيد السابق</b><strong>${fmt(opening)} ج.م</strong></div><div class="finance-stat"><b>إجمالي المدين</b><strong>${fmt(totalDebit)} ج.م</strong></div><div class="finance-stat"><b>إجمالي الدائن</b><strong>${fmt(totalCredit)} ج.م</strong></div><div class="finance-stat"><b>الرصيد النهائي</b><strong>${fmt(balance)} ج.م</strong></div>`;
  $('repCustomerStatementRows').innerHTML=rows.map(x=>`<tr><td>${esc(x.transaction_date||'')}</td><td>${esc(x.description||'')}</td><td>${esc(x.invoiceNo||'—')}</td><td>${fmt(x.debit)}</td><td>${fmt(x.credit)}</td><td>${fmt(x.balance)}</td></tr>`).join('')||'<tr><td colspan="6">لا توجد حركات خلال الفترة المحددة.</td></tr>';
@@ -371,7 +378,7 @@ function printRepCustomerStatement(){
  if(!currentRepCustomerStatement){alert('اعرض كشف حساب العميل أولاً.');return;}
  const source=$('repCustomerStatementPrint');if(!source)return;
  const w=window.open('','_blank','width=1000,height=750');if(!w){alert('اسمح بفتح النوافذ المنبثقة ثم أعد الطباعة.');return;}
- w.document.open();w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب عميل</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#111;padding:12px}h3,h4{text-align:center}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #777;padding:8px;text-align:right}.finance-stats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.finance-stat{border:1px solid #aaa;padding:9px;min-width:150px;flex:1}.finance-stat b,.finance-stat strong{display:block;margin-bottom:5px}</style></head><body>${source.innerHTML}
+ w.document.open();w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب عميل</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#111;padding:12px}#repCustomerStatementLogo{width:115px;height:85px;object-fit:contain;display:block!important}h3,h4{text-align:center}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #777;padding:8px;text-align:right}.finance-stats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.finance-stat{border:1px solid #aaa;padding:9px;min-width:150px;flex:1}.finance-stat b,.finance-stat strong{display:block;margin-bottom:5px}</style></head><body>${source.innerHTML}
 </body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
 }
 
@@ -1314,7 +1321,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
         <div class="finance-form"><div><label>اختر العميل</label><select id="statementCustomer"><option value="">-- اختر العميل --</option>${custOpts}</select></div>
         <div><label>من تاريخ</label><input id="statementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="statementTo" type="date"></div></div>
         <div class="finance-actions"><button type="button" onclick="loadCustomerStatement()">عرض كشف الحساب</button><button type="button" class="secondary" onclick="printCustomerStatement()">طباعة / حفظ PDF</button><button type="button" style="background:#168b55" onclick="sendCustomerStatementWhatsApp()">إرسال ملخص عبر واتساب</button></div>
-        <p id="statementMsg" class="msg"></p><div id="customerStatementPrint" class="hidden"><div class="invoice-head"><div><h2>صن شاين للاستيراد والتصدير</h2><b>كشف حساب عميل</b></div><div id="statementPrintMeta"></div></div><div id="statementSummary" class="finance-stats"></div><div class="finance-table"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>اسم العميل</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="statementRows"></tbody></table></div><p id="statementPrintFooter" class="muted"></p></div>
+        <p id="statementMsg" class="msg"></p><div id="customerStatementPrint" class="hidden"><div class="invoice-head"><div style="display:flex;align-items:center;gap:14px"><img id="statementCompanyLogo" alt="شعار الشركة" style="width:105px;height:80px;object-fit:contain;display:none"><div><h2>صن شاين للاستيراد والتصدير</h2><b>كشف حساب عميل</b></div></div><div id="statementPrintMeta"></div></div><div id="statementSummary" class="finance-stats"></div><div class="finance-table"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>اسم العميل</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="statementRows"></tbody></table></div><p id="statementPrintFooter" class="muted"></p></div>
       </div>`;
   }
 
@@ -1402,6 +1409,12 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     if(!customerId){financeMsg('statementMsg','اختر العميل أولاً.',false);return}
     const customer=financeCustomers.find(c=>String(c.id)===String(customerId));
     if(!customer){financeMsg('statementMsg','لم يتم العثور على بيانات العميل.',false);return}
+    let assignedRepName='غير مرتبط بمندوب';
+    if(customer.sales_rep_id){
+      const repResult=await sb.from('sales_reps').select('id,name').eq('id',customer.sales_rep_id).maybeSingle();
+      if(!repResult.error&&repResult.data)assignedRepName=String(repResult.data.name||'غير محدد');
+      else assignedRepName='تعذر تحميل اسم المندوب';
+    }
     financeMsg('statementMsg','جارٍ تحميل كشف الحساب...',true);
     let invoiceRepNames=new Map();
     const {data,error}=await sb.from('customer_transactions')
@@ -1471,10 +1484,17 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     }).join('')||'<tr><td colspan="8">لا توجد حركات خلال الفترة المحددة.</td></tr>';
     el('statementRows').innerHTML=body;
     el('statementSummary').innerHTML=`<div class="finance-stat"><b>الرصيد السابق</b><strong>${fmt(opening)} جنيه</strong></div><div class="finance-stat"><b>إجمالي المدين</b><strong>${fmt(totalDebit)} جنيه</strong></div><div class="finance-stat"><b>إجمالي الدائن</b><strong>${fmt(totalCredit)} جنيه</strong></div><div class="finance-stat"><b>الرصيد النهائي</b><strong>${fmt(balance)} جنيه</strong></div>`;
-    el('statementPrintMeta').textContent='العميل: '+customer.name+' | الفترة: '+(from||'من البداية')+' إلى '+(to||'حتى الآن');
+    const statementLogo=el('statementCompanyLogo');
+    if(statementLogo){
+      const companyLogo=document.querySelector('.brand img, header img[alt*="شعار"], .invoice-logo');
+      const logoSrc=companyLogo?.currentSrc||companyLogo?.src||'';
+      if(logoSrc){statementLogo.src=logoSrc;statementLogo.style.display='block';}
+      else{statementLogo.removeAttribute('src');statementLogo.style.display='none';}
+    }
+    el('statementPrintMeta').textContent='العميل: '+customer.name+' | المندوب المسؤول: '+assignedRepName+' | الفترة: '+(from||'من البداية')+' إلى '+(to||'حتى الآن');
     el('statementPrintFooter').textContent='الرصيد مدين إذا كان موجباً، ودائن إذا كان سالباً. جميع القيم بالجنيه المصري.';
     el('customerStatementPrint').classList.remove('hidden');
-    currentCustomerStatement={customer,from,to,opening,totalDebit,totalCredit,balance,rows};
+    currentCustomerStatement={customer,assignedRepName,from,to,opening,totalDebit,totalCredit,balance,rows};
     financeMsg('statementMsg','تم تحميل كشف حساب '+customer.name+' بنجاح.',true);
   };
   window.printCustomerStatement=function(){
@@ -1504,7 +1524,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
   };
   window.sendCustomerStatementWhatsApp=function(){
     if(!currentCustomerStatement){alert('اعرض كشف الحساب أولاً.');return}
-    const {customer,from,to,opening,totalDebit,totalCredit,balance}=currentCustomerStatement;
+    const {customer,assignedRepName,from,to,opening,totalDebit,totalCredit,balance}=currentCustomerStatement;
     let phone=String(customer.phone||'').replace(/[^0-9]/g,'');if(phone.startsWith('00'))phone=phone.slice(2);if(phone.startsWith('0'))phone='20'+phone.slice(1);
     if(!phone){alert('لا يوجد رقم هاتف مسجل لهذا العميل. أضف رقم الهاتف في بيانات العميل أولاً.');return}
     const fmt=n=>Number(n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -2798,12 +2818,50 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
     :'';
   }
  };
+ window.openApprovalRequest=async function(source,id){
+  const nav=[...document.querySelectorAll('#nav button')];
+  if(source==='sale_return_requests'){
+   const btn=nav.find(b=>b.textContent.includes('مرتجعات عهدة المندوب'));
+   if(typeof openPage==='function')openPage('rep-returns',btn||null);
+   else alert('تعذر فتح صفحة مرتجعات عهدة المندوب.');
+  }else if(source==='purchase_return_requests'){
+   const btn=nav.find(b=>b.textContent.includes('مرتجعات المشتريات'));
+   if(typeof openPage==='function')openPage('purchase-returns',btn||null);
+   else alert('تعذر فتح صفحة مرتجعات المشتريات.');
+  }
+  const modal=document.getElementById('approvalPendingModal');
+  if(modal)modal.remove();
+  setTimeout(()=>{
+   const page=source==='sale_return_requests'?document.getElementById('rep-returns'):document.getElementById('placeholder');
+   if(page){page.scrollIntoView({behavior:'smooth',block:'start'});}
+   // Focus the corresponding request row when the page renders it.
+   const findRow=()=>{
+    const rows=[...(page?.querySelectorAll('tr')||[])];
+    const row=rows.find(r=>r.textContent.includes(String(id)));
+    if(row){row.style.outline='3px solid #d97706';row.style.background='#fff7e6';row.scrollIntoView({behavior:'smooth',block:'center'});return true;}
+    return false;
+   };
+   findRow();
+   setTimeout(findRow,900);
+   setTimeout(findRow,2200);
+  },350);
+ };
  window.showApprovalPending=async function(){
   await window.refreshApprovalNotifications();
   const rows=lastApprovalRows||[];
-  if(!rows.length){alert('لا توجد طلبات اعتماد معلقة حاليًا.');return}
-  const lines=rows.map((x,i)=>(i+1)+'. '+(x.source==='sale_return_requests'?'مرتجع عهدة مندوب':'مرتجع مشتريات')+' — '+new Date(x.created_at).toLocaleString('ar-EG')+' — رقم الطلب: '+x.id).join('\n');
-  alert('طلبات بانتظار الاعتماد:\n\n'+lines+'\n\nافتح صفحة المرتجعات المناسبة لمراجعة الطلب واعتماده أو رفضه.');
+  const old=document.getElementById('approvalPendingModal');if(old)old.remove();
+  const modal=document.createElement('div');modal.id='approvalPendingModal';
+  modal.style.cssText='position:fixed;inset:0;z-index:100000;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,sans-serif';
+  const cards=rows.map(x=>{
+   const type=x.source==='sale_return_requests'?'مرتجع عهدة مندوب':'مرتجع مشتريات';
+   const date=x.created_at?new Date(x.created_at).toLocaleString('ar-EG'):'';
+   return `<button type="button" data-source="${x.source}" data-id="${escA(x.id)}" style="display:block;width:100%;text-align:right;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:13px;margin:7px 0;color:#222;cursor:pointer"><strong>${type}</strong><br><small>رقم الطلب: ${escA(x.id)} — ${escA(date)}</small><br><span style="color:#0b65a5">اضغط لفتح صفحة الطلب ←</span></button>`;
+  }).join('');
+  modal.innerHTML=`<div style="width:min(620px,100%);max-height:85vh;overflow:auto;background:#fff;border-radius:16px;padding:18px;box-shadow:0 15px 50px #0005;direction:rtl"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h3 style="margin:0">🔔 طلبات بانتظار الاعتماد (${rows.length})</h3><button id="approvalModalClose" type="button" style="border:0;background:#eee;border-radius:8px;padding:8px 12px;cursor:pointer">إغلاق ✕</button></div><p style="color:#666">اختر أي طلب للانتقال مباشرة إلى صفحة مراجعته. يظل الطلب هنا ما دام بانتظار الاعتماد أو الرفض.</p>${cards||'<p>لا توجد طلبات اعتماد معلقة حاليًا.</p>'}</div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('#approvalModalClose').onclick=()=>modal.remove();
+  modal.addEventListener('click',e=>{if(e.target===modal)modal.remove()});
+  modal.querySelectorAll('button[data-source]').forEach(b=>b.addEventListener('click',()=>window.openApprovalRequest(b.dataset.source,b.dataset.id)));
  };
  function start(){
   ensureApprovalUI();

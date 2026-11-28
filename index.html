@@ -84,8 +84,8 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <div id="repCustomerStatementSection" class="finance-section hidden"><h4>كشف حساب عملاء المندوب</h4><p class="muted">اختر عميلاً تابعاً لحسابك لعرض كشف حسابه وطباعته أو حفظه PDF.</p><div class="grid"><div><label>العميل</label><select id="repCustomerStatementSelect"><option value="">اختر أحد عملائك</option></select></div><div><label>من تاريخ</label><input id="repCustomerStatementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="repCustomerStatementTo" type="date"></div></div><div class="invoice-actions"><button type="button" onclick="loadRepCustomerStatement()">عرض كشف الحساب</button><button type="button" class="secondary" onclick="printRepCustomerStatement()">طباعة / حفظ PDF</button><button type="button" style="background:#168b55" onclick="sendRepCustomerStatementWhatsApp()">إرسال كشف الحساب واتساب</button></div><p id="repCustomerStatementMsg" class="msg" aria-live="polite"></p><div id="repCustomerStatementPrint" class="hidden"><h3 style="text-align:center">صن شاين للاستيراد والتصدير</h3><h4 style="text-align:center">كشف حساب عميل</h4><div id="repCustomerStatementMeta"></div><div id="repCustomerStatementSummary" class="finance-stats"></div><div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>رقم الفاتورة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="repCustomerStatementRows"></tbody></table></div><p>الرصيد مدين إذا كان موجباً، ودائن إذا كان سالباً. جميع القيم بالجنيه المصري.</p></div></div><div id="repReturnRequestSection" class="finance-section hidden"><h4>طلبات مرتجعات عهدة المندوب</h4><p class="muted">المندوب ينشئ الطلب فقط. لا يتغير المخزون أو الحسابات إلا بعد اعتماد موظف الشركة أو المدير.</p>
 <div id="repReturnCreateBox" class="finance-section hidden"><h5>إنشاء طلب مرتجع</h5><div class="grid">
 <div><label>نوع المرتجع</label><select id="repReturnType" onchange="repReturnTypeChanged()"><option value="customer">مرتجع من عميل (يعود لمخزن المندوب)</option><option value="company">مرتجع إلى مخزن الشركة</option></select></div>
-<div><label>فاتورة البيع الأصلية</label><select id="repReturnSale" onchange="repReturnLoadLines()"><option value="">اختر الفاتورة</option></select></div>
-<div><label>الصنف</label><select id="repReturnLine"><option value="">اختر الفاتورة أولاً</option></select></div>
+<div id="repReturnSaleWrap"><label>فاتورة البيع الأصلية</label><select id="repReturnSale" onchange="repReturnLoadLines()"><option value="">اختر الفاتورة</option></select></div>
+<div id="repReturnLineWrap"><label>الصنف</label><select id="repReturnLine"><option value="">اختر الفاتورة أولاً</option></select></div>
 <div><label>الكمية المرتجعة</label><input id="repReturnQty" type="number" min="0.001" step="0.001" placeholder="0"></div>
 <div id="repReturnTargetWrap" class="hidden"><label>مخزن الشركة المستلم</label><select id="repReturnTarget"><option value="">اختر مخزن الشركة</option></select></div>
 <div><label>سبب المرتجع</label><input id="repReturnReason" placeholder="اكتب سبب المرتجع"></div>
@@ -2487,8 +2487,28 @@ async function repReturnInit(){
  if(currentSalesRep){await repReturnLoadSales();await repReturnLoadTargetWarehouses();}
  await repReturnLoadRequests();
 }
-function repReturnTypeChanged(){const company=$('repReturnType')?.value==='company';$('repReturnTargetWrap')?.classList.toggle('hidden',!company);}
+function repReturnTypeChanged(){
+ const company=$('repReturnType')?.value==='company';
+ $('repReturnTargetWrap')?.classList.toggle('hidden',!company);
+ $('repReturnSaleWrap')?.classList.toggle('hidden',company);
+ if(company){
+   const sel=$('repReturnLine');
+   if(sel) sel.innerHTML='<option value="">اختر الصنف</option>';
+   repReturnLoadCompanyItems();
+ } else {
+   const sel=$('repReturnLine');
+   if(sel) sel.innerHTML='<option value="">اختر الفاتورة أولاً</option>';
+ }
+}
+async function repReturnLoadCompanyItems(){
+ const sel=$('repReturnLine'); if(!sel||!sb)return;
+ sel.innerHTML='<option value="">جارٍ تحميل الأصناف...</option>';
+ const {data,error}=await sb.from('items').select('id,name').order('name').limit(1000);
+ if(error){sel.innerHTML='<option value="">تعذر تحميل الأصناف</option>';msg('repReturnMsg','تعذر تحميل الأصناف: '+error.message,false);return;}
+ sel.innerHTML='<option value="">اختر الصنف</option>'+(data||[]).map(x=>`<option value="${x.id}">${esc(x.name||('صنف #'+x.id))}</option>`).join('');
+}
 async function repReturnLoadSales(){
+ repReturnTypeChanged();
  const sel=$('repReturnSale');if(!sel||!sb||!currentSalesRep)return;
  sel.innerHTML='<option value="">جارٍ تحميل فواتير المندوب...</option>';
  const {data,error}=await sb.from('sales').select('id,invoice_number,invoice_date').eq('sales_rep_id',currentSalesRep.id).order('invoice_date',{ascending:false}).limit(500);
@@ -2511,10 +2531,10 @@ async function repReturnLoadTargetWarehouses(){
 }
 async function repReturnSubmit(){
  if(!currentSalesRep){msg('repReturnMsg','إنشاء طلب المرتجع متاح للمندوب فقط.',false);return;}
- const sale=Number($('repReturnSale').value),line=Number($('repReturnLine').value),qty=Number($('repReturnQty').value),type=$('repReturnType').value,reason=$('repReturnReason').value.trim(),target=type==='company'?Number($('repReturnTarget').value)||null:null;
- if(!sale||!line||!(qty>0)||!reason||(type==='company'&&!target)){msg('repReturnMsg','أكمل الفاتورة والصنف والكمية والسبب ومخزن الشركة عند اختيار مرتجع الشركة.',false);return;}
+ const type=$('repReturnType').value,sale=type==='customer'?Number($('repReturnSale').value)||null:null,line=Number($('repReturnLine').value),qty=Number($('repReturnQty').value),reason=$('repReturnReason').value.trim(),target=type==='company'?Number($('repReturnTarget').value)||null:null;
+ if((type==='customer'&&!sale)||!line||!(qty>0)||!reason||(type==='company'&&!target)){msg('repReturnMsg',type==='company'?'اختر الصنف والكمية ومخزن الشركة واكتب سبب المرتجع.':'اختر الفاتورة والصنف والكمية واكتب سبب المرتجع.',false);return;}
  const btn=$('repReturnCreateBox').querySelector('button');if(btn)btn.disabled=true;
- try{const {data,error}=await sb.rpc('sunshine_rep_create_return_request',{p_return_type:type,p_sale_id:sale,p_sale_item_id:line,p_quantity:qty,p_reason:reason,p_target_warehouse_id:target});if(error)throw error;
+ try{const {data,error}=await sb.rpc('sunshine_rep_create_return_request',{p_return_type:type,p_sale_id:sale,p_sale_item_id:type==='customer'?line:null,p_item_id:type==='company'?line:null,p_quantity:qty,p_reason:reason,p_target_warehouse_id:target});if(error)throw error;
  msg('repReturnMsg','تم إرسال الطلب للشركة. لم يتم تغيير المخزون أو الحسابات حتى الاعتماد.',true);$('repReturnQty').value='';$('repReturnReason').value='';await repReturnLoadRequests();
  }catch(e){msg('repReturnMsg','تعذر إرسال الطلب: '+(e.message||e),false);}finally{if(btn)btn.disabled=false;}
 }

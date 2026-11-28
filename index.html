@@ -2614,12 +2614,35 @@ async function returnSubmitRequest(){
 }
 async function returnLoadRequests(){
  const host=$('returnRows');if(!host||!sb)return;host.innerHTML='<tr><td colspan="7">جارٍ التحميل...</td></tr>';
- const {data,error}=await sb.from('sale_return_requests').select('id,sale_id,sale_item_id,quantity,reason,status,created_at,invoice_number,item_name,return_amount,financial_status,financial_posted_at').order('created_at',{ascending:false}).limit(300);
+ const {data,error}=await sb.from('sale_return_requests').select('id,sale_id,sale_item_id,item_id,return_type,sales_rep_id,return_warehouse_id,target_warehouse_id,customer_id,quantity,reason,status,created_at,invoice_number,item_name,return_amount,financial_status,financial_posted_at').order('created_at',{ascending:false}).limit(300);
  if(error){host.innerHTML=`<tr><td colspan="8">${esc(error.message)}</td></tr>`;return;}
  host.innerHTML=(data||[]).map(r=>{const fin=r.financial_status==='posted'?'تمت إضافة القيمة لرصيد العميل':r.status==='approved'?'بانتظار الترحيل المالي':r.status==='rejected'?'—':'لم يُرحّل بعد';return `<tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td>${esc(r.invoice_number||r.sale_id)}</td><td>${esc(r.item_name||'')}</td><td>${Number(r.quantity).toLocaleString('ar-EG')}</td><td>${Number(r.return_amount||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})} ج.م</td><td>${r.status==='pending'?'بانتظار المدير':r.status==='approved'?'معتمد': 'مرفوض'}</td><td>${fin}</td><td>${role==='admin'&&r.status==='pending'?`<button type="button" onclick="returnApprove('${r.id}')">اعتماد المرتجع</button> <button type="button" class="secondary" onclick="returnReject('${r.id}')">رفض</button>`:'—'}</td></tr>`}).join('')||'<tr><td colspan="8">لا توجد طلبات مرتجعات.</td></tr>';
 }
-async function returnApprove(id){if(!confirm('تأكيد اعتماد المرتجع؟ ستُعاد الكمية إلى المخزون وتُضاف قيمة المرتجع إلى رصيد العميل في كشف الحساب.'))return;const {error}=await sb.rpc('sunshine_approve_sale_return_request',{p_return_id:id});if(error){alert('تعذر الاعتماد: '+error.message);return;}alert('تم اعتماد المرتجع. تم تحديث المخزون وإضافة قيمة المرتجع إلى رصيد العميل.');await returnLoadRequests();if(typeof window.refreshFinancePage==='function')await window.refreshFinancePage();if(typeof window.loadCustomerStatement==='function')await window.loadCustomerStatement();}
-async function returnReject(id){const reason=prompt('اكتب سبب رفض المرتجع:');if(reason===null)return;const {error}=await sb.rpc('sunshine_reject_sale_return_request',{p_return_id:id,p_rejection_reason:reason});if(error){alert('تعذر الرفض: '+error.message);return;}await returnLoadRequests();}
+async function returnApprove(id){
+ if(!confirm('تأكيد اعتماد المرتجع؟ سيتم ترحيل المخزون والحسابات حسب نوع المرتجع.'))return;
+ const {data:request,error:readError}=await sb.from('sale_return_requests').select('id,return_type').eq('id',id).maybeSingle();
+ if(readError){alert('تعذر قراءة طلب المرتجع: '+readError.message);return;}
+ const rpcName=request&&request.return_type?'sunshine_review_rep_return_request':'sunshine_approve_sale_return_request';
+ const args=request&&request.return_type
+   ?{p_return_id:id,p_approve:true,p_rejection_reason:''}
+   :{p_return_id:id};
+ const {error}=await sb.rpc(rpcName,args);
+ if(error){alert('تعذر الاعتماد: '+error.message);return;}
+ alert('تم اعتماد المرتجع وتحديث الحركة حسب نوع الطلب.');
+ await returnLoadRequests();
+ if(typeof window.refreshFinancePage==='function')await window.refreshFinancePage();
+ if(typeof window.loadCustomerStatement==='function')await window.loadCustomerStatement();
+}
+async function returnReject(id){
+ const reason=prompt('اكتب سبب رفض المرتجع:');if(reason===null)return;
+ const {data:request,error:readError}=await sb.from('sale_return_requests').select('id,return_type').eq('id',id).maybeSingle();
+ if(readError){alert('تعذر قراءة طلب المرتجع: '+readError.message);return;}
+ const rpcName=request&&request.return_type?'sunshine_review_rep_return_request':'sunshine_reject_sale_return_request';
+ const args=request&&request.return_type
+  ?{p_return_id:id,p_approve:false,p_rejection_reason:reason}
+  :{p_return_id:id,p_rejection_reason:reason};
+ const {error}=await sb.rpc(rpcName,args);if(error){alert('تعذر الرفض: '+error.message);return;}await returnLoadRequests();
+}
 document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*="openPage(\'returns"]');if(b)setTimeout(()=>{returnLoadSales();returnLoadRequests();},0);});
 </script>
 

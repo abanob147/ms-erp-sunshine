@@ -2744,4 +2744,93 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
  }
 })();
 </script>
+
+<script>
+(function(){
+ let approvalTimer=null, approvalChannel=null, lastApprovalRows=[];
+ const escA=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function ensureApprovalUI(){
+  if(!document.getElementById('approvalBell')){
+   const top=document.getElementById('topuser');
+   if(top){
+    const b=document.createElement('button');
+    b.id='approvalBell'; b.type='button'; b.className='secondary';
+    b.title='طلبات بانتظار الاعتماد'; b.style.cssText='position:relative;font-size:20px;padding:7px 12px;margin-inline:5px';
+    b.innerHTML='📥<span id="approvalBellCount" style="display:none;position:absolute;top:-6px;left:-6px;background:#d41470;color:#fff;border-radius:50%;min-width:19px;height:19px;font-size:11px;line-height:19px;text-align:center">0</span>';
+    b.onclick=()=>showApprovalPending();
+    const logout=top.querySelector('button[onclick*="logout"]');
+    top.insertBefore(b,logout||null);
+   }
+  }
+  if(!document.getElementById('approvalPersistentNotice')){
+   const n=document.createElement('div');
+   n.id='approvalPersistentNotice';
+   n.style.cssText='display:none;position:fixed;z-index:99999;bottom:16px;left:16px;max-width:min(440px,calc(100vw - 32px));background:#fff7e6;border:2px solid #d97706;color:#713f12;border-radius:12px;padding:12px 16px;box-shadow:0 8px 28px #0003;font: bold 14px/1.7 sans-serif;cursor:pointer';
+   n.onclick=()=>showApprovalPending();
+   document.body.appendChild(n);
+  }
+ }
+ async function readPending(table){
+  try{
+   const r=await sb.from(table).select('id,created_at,status').eq('status','pending').order('created_at',{ascending:true}).limit(100);
+   if(r.error){ if(/does not exist|schema cache|Could not find the table/i.test(r.error.message||''))return []; console.warn('approval notification '+table,r.error.message);return []; }
+   return (r.data||[]).map(x=>({...x,source:table}));
+  }catch(e){return []}
+ }
+ window.refreshApprovalNotifications=async function(){
+  if(!sb||!document.getElementById('topuser')||document.getElementById('topuser').classList.contains('hidden'))return;
+  if(typeof currentSalesRep!=='undefined'&&currentSalesRep)return;
+  if(typeof role!=='undefined'&&!['admin','employee'].includes(role))return;
+  ensureApprovalUI();
+  const [salesReturns,purchaseReturns]=await Promise.all([
+   readPending('sale_return_requests'),
+   readPending('purchase_return_requests')
+  ]);
+  lastApprovalRows=[...salesReturns,...purchaseReturns];
+  const count=lastApprovalRows.length;
+  const badge=document.getElementById('approvalBellCount');
+  if(badge){badge.textContent=String(count);badge.style.display=count?'inline-block':'none'}
+  const notice=document.getElementById('approvalPersistentNotice');
+  if(notice){
+   notice.style.display=count?'block':'none';
+   notice.innerHTML=count
+    ?'🔔 يوجد '+count+' طلب'+(count===1?'':'ات')+' بانتظار الاعتماد. اضغط لعرض الطلبات. <span style="font-weight:normal">يظل التنبيه ظاهرًا حتى اعتماد الطلبات أو رفضها.</span>'
+    :'';
+  }
+ };
+ window.showApprovalPending=async function(){
+  await window.refreshApprovalNotifications();
+  const rows=lastApprovalRows||[];
+  if(!rows.length){alert('لا توجد طلبات اعتماد معلقة حاليًا.');return}
+  const lines=rows.map((x,i)=>(i+1)+'. '+(x.source==='sale_return_requests'?'مرتجع عهدة مندوب':'مرتجع مشتريات')+' — '+new Date(x.created_at).toLocaleString('ar-EG')+' — رقم الطلب: '+x.id).join('\n');
+  alert('طلبات بانتظار الاعتماد:\n\n'+lines+'\n\nافتح صفحة المرتجعات المناسبة لمراجعة الطلب واعتماده أو رفضه.');
+ };
+ function start(){
+  ensureApprovalUI();
+  if(approvalTimer)clearInterval(approvalTimer);
+  window.refreshApprovalNotifications();
+  approvalTimer=setInterval(()=>window.refreshApprovalNotifications(),15000);
+  try{
+   if(approvalChannel&&sb)sb.removeChannel(approvalChannel);
+   if(sb&&sb.channel){
+    approvalChannel=sb.channel('sunshine-approval-notifications')
+     .on('postgres_changes',{event:'*',schema:'public',table:'sale_return_requests'},()=>window.refreshApprovalNotifications())
+     .on('postgres_changes',{event:'*',schema:'public',table:'purchase_return_requests'},()=>window.refreshApprovalNotifications())
+     .subscribe();
+   }
+  }catch(e){console.warn('approval realtime unavailable; polling remains active',e)}
+ }
+ function watchLogin(){
+  const top=document.getElementById('topuser');
+  if(top&&!top.classList.contains('hidden')&&!approvalTimer)start();
+  if(top&&top.classList.contains('hidden')&&approvalTimer){clearInterval(approvalTimer);approvalTimer=null}
+ }
+ document.addEventListener('DOMContentLoaded',()=>{
+  watchLogin();
+  const top=document.getElementById('topuser');
+  if(top)new MutationObserver(watchLogin).observe(top,{attributes:true,attributeFilter:['class']});
+  setInterval(watchLogin,2000);
+ });
+})();
+</script>
 </body></html>

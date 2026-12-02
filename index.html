@@ -573,26 +573,31 @@ function renderItemsTable(){
    return `<tr><td>${esc(x.sku||'')}</td><td>${esc(x.item_code||'')}</td><td>${esc(x.name)} ${pending?'<span class="pending-price">ينتظر التسعير</span>':''}</td><td>${esc(location||'غير محدد')}</td><td>${esc(x.unit||'')}</td>${role==='admin'?`<td>${Number(x.purchase_price||0).toLocaleString('ar-EG')}</td>`:''}<td>${priced?Number(x.sale_price||0).toLocaleString('ar-EG'):'—'}</td><td>${qty.toLocaleString('ar-EG')}</td>${role==='admin'?`<td><button type="button" class="secondary" onclick="editItem('${String(x.id)}')">تعديل / تسعير</button> <button type="button" style="background:#a11" onclick="deleteItem('${String(x.id)}')">حذف</button></td>`:''}</tr>`;
  }).join('');
 }
-function printInventorySummary(){
- if(!itemsCache.length){alert('لا توجد أصناف محملة للطباعة. حدّث قائمة المخزون أولًا.');return}
+async function printInventorySummary(){
+ // افتح نافذة الطباعة فور الضغط حتى لا يمنع المتصفح النافذة المنبثقة أثناء انتظار قاعدة البيانات.
  const w=window.open('','_blank','width=1000,height=750');
  if(!w){alert('اسمح بفتح النوافذ المنبثقة من المتصفح ثم أعد المحاولة.');return}
- const escPrint=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const rows=itemsCache.map((x,i)=>`<tr><td>${i+1}</td><td>${escPrint(x.sku||'')}</td><td>${escPrint(x.item_code||'')}</td><td>${escPrint(x.name||'')}</td><td>${escPrint(x.unit||'')}</td><td>${Number(x.sale_price||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>${itemCurrentStock(x).toLocaleString('ar-EG')}</td></tr>`).join('');
- const totalQty=itemsCache.reduce((sum,x)=>sum+itemCurrentStock(x),0);
- w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف إجمالي المخزون - صن شاين</title><style>body{font-family:Arial,Tahoma,sans-serif;padding:24px;color:#202438}h2{color:#a90d58;margin:0 0 8px}.meta{margin:8px 0 18px;color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:9px;text-align:right;font-size:13px}th{background:#fff0f6}.total{margin-top:16px;padding:12px;border:1px solid #aaa;font-weight:bold}@media print{button{display:none}body{padding:0}}</style></head><body><h2>صن شاين للاستيراد والتصدير</h2><h3>كشف إجمالي المخزون</h3><div class="meta">تاريخ الطباعة: ${escPrint(new Date().toLocaleString('ar-EG'))} — عدد الأصناف: ${itemsCache.length}</div><table><thead><tr><th>م</th><th>كود الصنف</th><th>الكود الإضافي</th><th>اسم الصنف</th><th>الوحدة</th><th>سعر البيع (جنيه)</th><th>الرصيد بالمخزون</th></tr></thead><tbody>${rows}</tbody></table><div class="total">إجمالي الكميات المسجلة: ${totalQty.toLocaleString('ar-EG')}</div><p>ملاحظة: هذا الكشف لا يعرض إجمالي قيمة البضاعة بالمخزون.</p><button onclick="window.print()">طباعة / حفظ PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script>
-<style id="sunshine-global-bold-text">
-/* توحيد وضوح الخط وتعريضه في جميع شاشات النظام */
-body, body * { font-weight: 600 !important; }
-body h1, body h2, body h3, body h4, body h5, body h6,
-body b, body strong, body th, body .finance-stat strong,
-body .pending-price, body .priced-item { font-weight: 800 !important; }
-body label, body button, body nav button, body input, body select, body textarea,
-body td, body p, body small, body .muted, body .msg { font-weight: 600 !important; }
-</style>
-
-</body></html>`);
- w.document.close();
+ try{
+   // أعد تحميل الأصناف وأرصدة كل المخازن مباشرة من Supabase قبل إنشاء التقرير.
+   await loadItems();
+   if(!itemsCache.length){w.close();alert('لا توجد أصناف متاحة للطباعة، أو تعذر تحميل المخزون. حدّث قائمة المخزون ثم أعد المحاولة.');return}
+   const escPrint=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+   // نفس مصدر الرصيد المستخدم في شاشة إجمالي المخزون: item_warehouse_stock.
+   const reportRows=itemsCache.map((x,i)=>{
+     const qty=warehouseBalancesCache
+       .filter(b=>String(b.item_id)===String(x.id))
+       .reduce((sum,b)=>sum+Number(b.quantity||0),0);
+     return {x,qty,i};
+   });
+   const rows=reportRows.map(({x,qty,i})=>`<tr><td>${i+1}</td><td>${escPrint(x.sku||'')}</td><td>${escPrint(x.item_code||'')}</td><td>${escPrint(x.name||'')}</td><td>${escPrint(x.unit||'')}</td><td>${Number(x.sale_price||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>${qty.toLocaleString('ar-EG')}</td></tr>`).join('');
+   const totalQty=reportRows.reduce((sum,r)=>sum+r.qty,0);
+   w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف إجمالي المخزون - صن شاين</title><style>body{font-family:Arial,Tahoma,sans-serif;padding:24px;color:#202438}h2{color:#a90d58;margin:0 0 8px}.meta{margin:8px 0 18px;color:#555}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:9px;text-align:right;font-size:13px}th{background:#fff0f6}.total{margin-top:16px;padding:12px;border:1px solid #aaa;font-weight:bold}@media print{button{display:none}body{padding:0}}</style></head><body><h2>صن شاين للاستيراد والتصدير</h2><h3>كشف إجمالي المخزون</h3><div class="meta">تاريخ الطباعة: ${escPrint(new Date().toLocaleString('ar-EG'))} — عدد الأصناف: ${reportRows.length}</div><table><thead><tr><th>م</th><th>كود الصنف</th><th>الكود الإضافي</th><th>اسم الصنف</th><th>الوحدة</th><th>سعر البيع (جنيه)</th><th>الرصيد بالمخزون</th></tr></thead><tbody>${rows}</tbody></table><div class="total">إجمالي الكميات المسجلة في جميع المخازن: ${totalQty.toLocaleString('ar-EG')}</div><p>ملاحظة: هذا الكشف لا يعرض إجمالي قيمة البضاعة بالمخزون.</p><button onclick="window.print()">طباعة / حفظ PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+   w.document.close();
+ }catch(err){
+   try{w.close()}catch(_e){}
+   console.error('printInventorySummary failed',err);
+   alert('تعذر تحديث بيانات المخزون قبل الطباعة: '+(err?.message||err));
+ }
 }
 function printRepCustodyPDF(){
  if(!currentSalesRep||!currentSalesRep.warehouse_id){alert('لا يوجد مخزن عهدة مربوط بحسابك. يرجى مراجعة المدير.');return;}

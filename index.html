@@ -2255,16 +2255,27 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
  window.sunshineHrClearAttendance=async function(){
    if(role!=='admin'){alert('مسح سجل الحضور متاح للمدير فقط.');return}
    const rows=window.sunshineHrData||[];
-   if(!rows.length){alert('قائمة الحضور فارغة بالفعل.');return}
+   if(!rows.length){alert('قائمة الحضور فارغة بالفعل أو لم يتم تحديثها. اضغط تحديث السجل أولاً.');return}
    const ok=confirm('تحذير: سيتم حذف جميع سجلات الحضور والانصراف والمواقع الجغرافية نهائيًا من قاعدة البيانات. لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟');
    if(!ok)return;
    const msg=$hr('hrMsg');
-   if(msg){msg.textContent='جارٍ مسح سجل الحضور...';msg.className='msg'}
-   const {data,error}=await sb.rpc('hr_admin_clear_attendance');
-   if(error){if(msg){msg.textContent='تعذر مسح القائمة: '+error.message;msg.className='msg error'}return}
-   if(data&&data.success===false){if(msg){msg.textContent=data.message||'لم يتم مسح القائمة.';msg.className='msg error'}return}
-   if(msg){msg.textContent='تم مسح سجل الحضور والانصراف بنجاح.';msg.className='msg ok'}
-   await sunshineHrLoad();
+   const btn=document.querySelector('button[onclick="sunshineHrClearAttendance()"]');
+   if(btn){btn.disabled=true;btn.textContent='جارٍ المسح...'}
+   if(msg){msg.textContent='جارٍ مسح سجل الحضور من قاعدة البيانات...';msg.className='msg'}
+   try{
+     if(!sb)throw new Error('اتصال قاعدة البيانات غير متاح. أعد تسجيل الدخول.');
+     const {data,error}=await sb.rpc('hr_admin_clear_attendance');
+     if(error)throw error;
+     if(data&&data.success===false)throw new Error(data.message||'رفضت قاعدة البيانات عملية المسح.');
+     const deleted=Number(data?.deleted_count||0);
+     if(msg){msg.textContent=deleted>0?`تم مسح ${deleted} سجل حضور وانصراف بنجاح.`:'تم تنفيذ أمر المسح، لكن قاعدة البيانات لم تُرجع عدد سجلات محذوفة.';msg.className='msg '+(deleted>0?'ok':'error')}
+     alert(deleted>0?`تم مسح ${deleted} سجل بنجاح.`:'تم تنفيذ الأمر دون سجلات محذوفة.');
+     await sunshineHrLoad();
+   }catch(e){
+     const detail=e?.message||String(e);
+     if(msg){msg.textContent='فشل مسح القائمة: '+detail+' — شغّل كود إصلاح زر المسح في Supabase SQL Editor.';msg.className='msg error'}
+     alert('لم يتم مسح القائمة. سبب الخطأ من قاعدة البيانات:\n'+detail+'\n\nشغّل كود إصلاح زر المسح المرفق ثم أعد المحاولة.');
+   }finally{if(btn){btn.disabled=false;btn.textContent='مسح القائمة'}}
  };
  window.openPage=function(id,btn){if(id!=='hr')return previousOpenPage.call(this,id,btn);if(!sb){alert('اتصال قاعدة البيانات غير متاح');return}if(btn){document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));btn.classList.add('active')}['dashboard','items','shipments','sales','customers'].forEach(x=>$hr(x)?.classList.add('hidden'));$hr('pageTitle').textContent='شؤون الموظفين';$hr('placeholder').classList.remove('hidden');$hr('placeholder').classList.add('finance-page');$hr('placeholder').innerHTML=page();sunshineHrLoad();if(role==='admin')sunshineHrLoadEmployees()};
 })();

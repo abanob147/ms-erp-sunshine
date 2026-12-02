@@ -3276,4 +3276,112 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 })();
 </script>
 
+
+
+<script id="sunshine-rep-return-clear-button-fix">
+(function(){
+  function getClient(){
+    try { if (window.sb) return window.sb; } catch(e) {}
+    try { if (typeof sb !== 'undefined' && sb) return sb; } catch(e) {}
+    return null;
+  }
+  function getRole(){
+    try { if (typeof role !== 'undefined') return role; } catch(e) {}
+    return window.role || '';
+  }
+
+  window.repReturnClearList = async function(){
+    if(getRole() !== 'admin'){
+      alert('مسح طلبات مرتجعات عهدة المندوب متاح للمدير فقط.');
+      return;
+    }
+    const client = getClient();
+    if(!client){
+      alert('اتصال قاعدة البيانات غير متاح. سجّل الدخول ثم حاول مرة أخرى.');
+      return;
+    }
+    const confirmed = confirm(
+      'هل تريد مسح جميع طلبات مرتجعات عهدة المندوب من القائمة؟\\n\\n' +
+      'سيتم حذف سجلات طلبات المندوب فقط (التي لها نوع مرتجع).\\n' +
+      'لن يتم حذف طلبات مرتجعات المبيعات العادية، ولن يتم عكس أو حذف فواتير البيع أو حركات المخزون أو كشوف الحساب.'
+    );
+    if(!confirmed) return;
+
+    const buttons = document.querySelectorAll('#repReturnClearListBtn');
+    buttons.forEach(b => { b.disabled = true; b.textContent = 'جارٍ المسح...'; });
+
+    try {
+      // The application stores ordinary customer sales returns and representative
+      // custody returns in the same table. `return_type` is set for representative
+      // custody requests; ordinary sale-return requests leave it NULL.
+      const { data: targets, error: readError } = await client
+        .from('sale_return_requests')
+        .select('id')
+        .not('return_type', 'is', null);
+
+      if(readError) throw readError;
+
+      const ids = (targets || []).map(x => x.id).filter(x => x !== null && x !== undefined);
+      if(ids.length === 0){
+        alert('قائمة طلبات مرتجعات عهدة المندوب فارغة بالفعل.');
+        if(typeof window.repReturnLoadRequests === 'function') await window.repReturnLoadRequests();
+        return;
+      }
+
+      const { data: deleted, error: deleteError } = await client
+        .from('sale_return_requests')
+        .delete()
+        .not('return_type', 'is', null)
+        .select('id');
+
+      if(deleteError) throw deleteError;
+
+      const deletedCount = (deleted || []).length;
+      if(deletedCount === 0){
+        alert('لم يتم حذف أي سجل. راجع صلاحيات DELETE وسياسات RLS لجدول sale_return_requests في Supabase.');
+      } else {
+        alert('تم مسح ' + deletedCount + ' طلب من قائمة مرتجعات عهدة المندوب بنجاح.');
+      }
+
+      if(typeof window.repReturnLoadRequests === 'function') await window.repReturnLoadRequests();
+      if(typeof window.returnLoadRequests === 'function') await window.returnLoadRequests();
+    } catch(err) {
+      alert('تعذر مسح القائمة من Supabase: ' + (err && err.message ? err.message : String(err)) +
+        '\\n\\nلم يتم إجراء أي حذف جزئي مقصود. راجع صلاحيات المدير وسياسات RLS.');
+    } finally {
+      document.querySelectorAll('#repReturnClearListBtn').forEach(b => {
+        b.disabled = false;
+        b.textContent = 'مسح قائمة الطلبات';
+      });
+    }
+  };
+
+  function installButton(){
+    const section = document.getElementById('repReturnRequestSection');
+    if(!section) return;
+    let button = document.getElementById('repReturnClearListBtn');
+    if(!button){
+      button = document.createElement('button');
+      button.id = 'repReturnClearListBtn';
+      button.type = 'button';
+      button.textContent = 'مسح قائمة الطلبات';
+      button.style.cssText = 'background:#a31632;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;margin:8px 0 12px';
+      button.addEventListener('click', window.repReturnClearList);
+      const heading = section.querySelector('h4');
+      if(heading) heading.insertAdjacentElement('afterend', button);
+      else section.insertBefore(button, section.firstChild);
+    }
+    button.style.display = getRole() === 'admin' ? 'inline-flex' : 'none';
+  }
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', installButton, {once:true});
+  } else {
+    installButton();
+  }
+  const observer = new MutationObserver(installButton);
+  observer.observe(document.documentElement, {childList:true, subtree:true});
+})();
+</script>
+
 </body></html>

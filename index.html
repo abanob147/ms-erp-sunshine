@@ -3186,4 +3186,94 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   else startObserver();
 })();
 </script>
+
+
+<style id="sunshine-rep-returns-visibility-fix">
+#rep-returns[hidden], #repReturnRequestSection[hidden] { display:none !important; }
+#rep-returns.is-hidden-force, #repReturnRequestSection.is-hidden-force { display:none !important; }
+</style>
+<script id="sunshine-rep-returns-final-navigation-fix">
+(function(){
+  const PAGE_ID = 'rep-returns';
+  const SECTION_ID = 'repReturnRequestSection';
+
+  function setVisible(el, visible){
+    if(!el) return;
+    el.classList.toggle('hidden', !visible);
+    el.classList.toggle('is-hidden-force', !visible);
+    if(visible){
+      el.removeAttribute('hidden');
+      el.style.removeProperty('display');
+    }else{
+      el.setAttribute('hidden','hidden');
+      el.style.setProperty('display','none','important');
+    }
+  }
+
+  function ensureDedicatedPage(){
+    const section = document.getElementById(SECTION_ID);
+    if(!section) return null;
+    let page = document.getElementById(PAGE_ID);
+    if(!page){
+      page = document.createElement('section');
+      page.id = PAGE_ID;
+      page.className = 'hidden';
+      const main = document.querySelector('main');
+      if(main) main.appendChild(page);
+    }
+    if(section.parentElement !== page) page.appendChild(section);
+    return page;
+  }
+
+  function applyPageVisibility(id){
+    const page = ensureDedicatedPage();
+    const section = document.getElementById(SECTION_ID);
+    const show = id === PAGE_ID;
+    setVisible(page, show);
+    setVisible(section, show);
+  }
+
+  // Capture the final global navigation function after all application scripts
+  // have loaded. The dedicated return-request page is hidden for every other page.
+  function install(){
+    if(typeof window.openPage === 'function' && !window.openPage.__repReturnsIsolated){
+      const original = window.openPage;
+      const wrapped = function(id, btn){
+        const result = original.apply(this, arguments);
+        applyPageVisibility(id);
+        return result;
+      };
+      wrapped.__repReturnsIsolated = true;
+      window.openPage = wrapped;
+    }
+    ensureDedicatedPage();
+    const active = document.querySelector('#nav button.active');
+    const onclick = active && active.getAttribute('onclick') || '';
+    const match = onclick.match(/openPage\(['"]([^'"]+)/);
+    applyPageVisibility(match ? match[1] : '');
+  }
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', install, {once:true});
+  }else{
+    install();
+  }
+
+  // Keep it isolated if another module re-renders or relocates the section.
+  const observer = new MutationObserver(function(){
+    const page = document.getElementById(PAGE_ID);
+    const section = document.getElementById(SECTION_ID);
+    if(page && section && section.parentElement !== page){
+      ensureDedicatedPage();
+      applyPageVisibility('');
+    }
+  });
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+
+  // Reinstall after delayed scripts have had a chance to initialize.
+  setTimeout(install, 0);
+  setTimeout(install, 500);
+})();
+</script>
+
 </body></html>

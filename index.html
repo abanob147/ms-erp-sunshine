@@ -121,7 +121,7 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <div><label>الكمية المرتجعة</label><input id="returnQty" type="number" min="0.001" step="0.001"></div>
 <div><label>سبب المرتجع</label><input id="returnReason" placeholder="اكتب سبب المرتجع"></div>
 </div><div class="invoice-actions"><button type="button" onclick="returnSubmitRequest()">إرسال طلب للمدير</button><button type="button" class="secondary" onclick="returnLoadSales()">تحديث الفواتير</button></div><p id="returnMsg" class="msg"></p></div>
-<div class="finance-section"><h4>طلبات المرتجعات</h4><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الفاتورة</th><th>الصنف</th><th>الكمية</th><th>قيمة المرتجع</th><th>حالة الطلب</th><th>حالة رصيد العميل</th><th>الإجراء</th></tr></thead><tbody id="returnRows"><tr><td colspan="8">جارٍ التحميل...</td></tr></tbody></table></div></div>
+<div class="finance-section" id="salesReturnRequestsPanel"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><h4>طلبات المرتجعات</h4><div class="invoice-actions" id="salesReturnListActions"><button type="button" id="salesReturnClearBtn" style="background:#b42318" onclick="clearSalesReturnList()">مسح سجلات القائمة</button><button type="button" id="salesReturnPrintBtn" class="secondary" onclick="printSalesReturnList()">طباعة القائمة</button></div></div><div class="scroll"><table id="salesReturnListTable"><thead><tr><th>التاريخ</th><th>الفاتورة</th><th>الصنف</th><th>الكمية</th><th>قيمة المرتجع</th><th>حالة الطلب</th><th>حالة رصيد العميل</th><th>الإجراء</th></tr></thead><tbody id="returnRows"><tr><td colspan="8">جارٍ التحميل...</td></tr></tbody></table></div></div>
 <p class="muted">ملاحظة: تنفيذ التسوية المالية يتطلب تشغيل تحديث SQL الخاص بالمرتجعات في Supabase أولًا. قيمة المرتجع تُسجل كرصيد دائن للعميل ولا تُصرف نقدًا من الخزينة تلقائيًا.</p>
 </div><div id="placeholder" class="card hidden"><h3 id="placeholderTitle"></h3><p class="muted">هذه الوحدة في مرحلة التوصيل بقاعدة البيانات.</p></div></main></div></section></div>
 <script>
@@ -2701,7 +2701,7 @@ async function returnSubmitRequest(){
 }
 async function returnLoadRequests(){
  const host=$('returnRows');if(!host||!sb)return;host.innerHTML='<tr><td colspan="7">جارٍ التحميل...</td></tr>';
- const {data,error}=await sb.from('sale_return_requests').select('id,sale_id,sale_item_id,item_id,return_type,sales_rep_id,return_warehouse_id,target_warehouse_id,customer_id,quantity,reason,status,created_at,invoice_number,item_name,return_amount,financial_status,financial_posted_at').order('created_at',{ascending:false}).limit(300);
+ const {data,error}=await sb.from('sale_return_requests').select('id,sale_id,sale_item_id,item_id,return_type,sales_rep_id,return_warehouse_id,target_warehouse_id,customer_id,quantity,reason,status,created_at,invoice_number,item_name,return_amount,financial_status,financial_posted_at').is('return_type',null).order('created_at',{ascending:false}).limit(500);
  if(error){host.innerHTML=`<tr><td colspan="8">${esc(error.message)}</td></tr>`;return;}
  host.innerHTML=(data||[]).map(r=>{const fin=r.financial_status==='posted'?'تمت إضافة القيمة لرصيد العميل':r.status==='approved'?'بانتظار الترحيل المالي':r.status==='rejected'?'—':'لم يُرحّل بعد';return `<tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td>${esc(r.invoice_number||r.sale_id)}</td><td>${esc(r.item_name||'')}</td><td>${Number(r.quantity).toLocaleString('ar-EG')}</td><td>${Number(r.return_amount||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})} ج.م</td><td>${r.status==='pending'?'بانتظار المدير':r.status==='approved'?'معتمد': 'مرفوض'}</td><td>${fin}</td><td>${role==='admin'&&r.status==='pending'?`<button type="button" onclick="returnApprove('${r.id}')">اعتماد المرتجع</button> <button type="button" class="secondary" onclick="returnReject('${r.id}')">رفض</button>`:'—'}</td></tr>`}).join('')||'<tr><td colspan="8">لا توجد طلبات مرتجعات.</td></tr>';
 }
@@ -3007,7 +3007,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
  const SECTION_BY_ID={
   'items':'items','warehouses':'warehouses','shipments':'shipments',
   'sales-reps':'sales_reps','rep-collections':'sales_reps','sales':'sales',
-  'returns':'sales','customers':'customers'
+  'customers':'customers'
  };
  const TITLE_MAP=[
   [/المخازن|كشف المخزون/,'warehouses'],[/الأصناف/,'items'],
@@ -3026,6 +3026,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   if(SECTION_BY_ID[card.id])return SECTION_BY_ID[card.id];
   if(card.id==='placeholder'){
    const title=$('pageTitle')?.textContent?.trim()||'';
+   // Keep the Sales Returns page separate from the generic archive toolbar.
+   if(title.includes('مرتجعات المبيعات'))return 'returns';
    for(const [re,key] of TITLE_MAP)if(re.test(title))return key;
   }
   return null;
@@ -3090,8 +3092,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   catch(e){alert('تعذر مسح سجل العرض: '+(e?.message||e)+' — تأكد من تنفيذ ملف SQL أولاً.')}
  }
  function scan(){
-  if(!isAdmin())return;
-  document.querySelectorAll('#application .card').forEach(card=>{const key=sectionFor(card);if(key)makePanel(card,key)});
+  document.querySelectorAll('#application .card').forEach(card=>{
+   const key=sectionFor(card);
+   if(key==='returns'){
+    // Remove previously injected generic archive / movement buttons from this page.
+    card.querySelectorAll(':scope > .sunshine-final-tools,:scope > .sunshine-final-archive').forEach(node=>node.remove());
+    return;
+   }
+   if(isAdmin()&&key)makePanel(card,key);
+  });
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',scan);else scan();
  const observer=new MutationObserver(()=>scan());
@@ -3338,39 +3347,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
     }
   };
 
-  window.repReturnPrintList = function(){
-    const body = document.getElementById('repReturnRows');
-    if(!body){ alert('قائمة طلبات المرتجعات غير موجودة.'); return; }
-    const sourceTable = body.closest('table');
-    if(!sourceTable){ alert('جدول طلبات المرتجعات غير موجود.'); return; }
-    const table = sourceTable.cloneNode(true);
-
-    // Hide the action column (approval/rejection buttons) in the printed copy.
-    table.querySelectorAll('tr').forEach(row => {
-      if(row.lastElementChild) row.removeChild(row.lastElementChild);
-    });
-
-    const win = window.open('', '_blank', 'width=1100,height=800');
-    if(!win){ alert('يرجى السماح بفتح النوافذ المنبثقة حتى تتم الطباعة.'); return; }
-    win.document.open();
-    win.document.write(
-      '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
-      '<title>طلبات مرتجعات عهدة المندوب</title>' +
-      '<style>body{font-family:Arial,Tahoma,sans-serif;padding:22px;color:#111}' +
-      'h2,h3{text-align:center;margin:8px 0}p{margin:14px 0}' +
-      'table{width:100%;border-collapse:collapse;font-size:12px}' +
-      'th,td{border:1px solid #777;padding:8px;text-align:right}' +
-      'th{background:#eee} @media print{body{padding:0}}</style>' +
-      '</head><body><h2>صن شاين للاستيراد والتصدير</h2>' +
-      '<h3>قائمة طلبات مرتجعات عهدة المندوب</h3>' +
-      '<p>تاريخ الطباعة: ' + new Date().toLocaleString('ar-EG') + '</p>' +
-      table.outerHTML + '</body></html>'
-    );
-    win.document.close();
-    win.focus();
-    setTimeout(function(){ win.print(); }, 350);
-  };
-
   function installButton(){
     const section = document.getElementById('repReturnRequestSection');
     if(!section) return;
@@ -3380,24 +3356,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
       button.id = 'repReturnClearListBtn';
       button.type = 'button';
       button.textContent = 'مسح قائمة الطلبات';
-      button.style.cssText = 'background:#a31632;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;margin:8px 8px 12px 0';
+      button.style.cssText = 'background:#a31632;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;margin:8px 0 12px';
       button.addEventListener('click', window.repReturnClearList);
       const heading = section.querySelector('h4');
       if(heading) heading.insertAdjacentElement('afterend', button);
       else section.insertBefore(button, section.firstChild);
     }
     button.style.display = getRole() === 'admin' ? 'inline-flex' : 'none';
-
-    let printButton = document.getElementById('repReturnPrintListBtn');
-    if(!printButton){
-      printButton = document.createElement('button');
-      printButton.id = 'repReturnPrintListBtn';
-      printButton.type = 'button';
-      printButton.textContent = 'طباعة القائمة';
-      printButton.style.cssText = 'background:#40566f;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;margin:8px 0 12px';
-      printButton.addEventListener('click', window.repReturnPrintList);
-      button.insertAdjacentElement('afterend', printButton);
-    }
   }
 
   if(document.readyState === 'loading'){
@@ -3409,5 +3374,108 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   observer.observe(document.documentElement, {childList:true, subtree:true});
 })();
 </script>
+
+
+
+
+<script id="sunshine-sales-return-list-actions">
+(function(){
+  function isAdmin(){
+    try { return typeof role !== 'undefined' && role === 'admin'; }
+    catch(e) { return false; }
+  }
+
+  function refreshButtons(){
+    const clear = document.getElementById('salesReturnClearBtn');
+    if(clear) clear.style.display = isAdmin() ? 'inline-flex' : 'none';
+  }
+
+  window.clearSalesReturnList = async function(){
+    if(!isAdmin()){
+      alert('مسح سجلات مرتجعات المبيعات متاح للمدير فقط.');
+      return;
+    }
+    if(!window.sb && typeof sb === 'undefined'){
+      alert('اتصال قاعدة البيانات غير متاح. سجّل الدخول ثم حاول مرة أخرى.');
+      return;
+    }
+    const client = (typeof sb !== 'undefined' && sb) ? sb : window.sb;
+    const ok = window.confirm(
+      'تأكيد مسح جميع سجلات قائمة مرتجعات المبيعات؟\\n\\n' +
+      'سيتم حذف طلبات مرتجعات المبيعات فقط.\\n' +
+      'لن يتم حذف مرتجعات عهدة المندوب، ولن تُحذف فواتير البيع أو حركات المخزون أو مبالغ كشف حساب العميل.'
+    );
+    if(!ok) return;
+
+    const btn = document.getElementById('salesReturnClearBtn');
+    if(btn){ btn.disabled = true; btn.textContent = 'جارٍ المسح...'; }
+
+    try {
+      const { data, error } = await client.rpc('sunshine_admin_clear_sales_return_requests');
+      if(error) throw error;
+      if(!data || data.success !== true){
+        throw new Error(data && data.message ? data.message : 'لم تؤكد قاعدة البيانات نجاح المسح.');
+      }
+
+      if(typeof window.returnLoadRequests === 'function'){
+        await window.returnLoadRequests();
+      }
+      alert('تم مسح ' + Number(data.deleted_count || 0) +
+        ' سجل من قائمة مرتجعات المبيعات بنجاح. لم يتم حذف مبالغ كشف حساب العملاء أو حركات المخزون.');
+    } catch(e) {
+      alert('لم يتم مسح القائمة.\\n' + (e && e.message ? e.message : String(e)) +
+        '\\n\\nتحقق من تنفيذ ملف SQL المرفق في Supabase ومن تسجيل الدخول بحساب المدير.');
+    } finally {
+      if(btn){ btn.disabled = false; btn.textContent = 'مسح سجلات القائمة'; }
+      refreshButtons();
+    }
+  };
+
+  window.printSalesReturnList = function(){
+    const body = document.getElementById('returnRows');
+    const sourceTable = body && body.closest('table');
+    if(!sourceTable){
+      alert('جدول طلبات مرتجعات المبيعات غير موجود.');
+      return;
+    }
+    const table = sourceTable.cloneNode(true);
+    table.querySelectorAll('tr').forEach(row=>{
+      if(row.lastElementChild) row.removeChild(row.lastElementChild);
+    });
+
+    const win = window.open('', '_blank', 'width=1100,height=800');
+    if(!win){
+      alert('يرجى السماح بفتح النوافذ المنبثقة حتى تتم الطباعة.');
+      return;
+    }
+    win.document.open();
+    win.document.write(
+      '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+      '<title>قائمة مرتجعات المبيعات</title>' +
+      '<style>body{font-family:Arial,Tahoma,sans-serif;padding:22px;color:#111}' +
+      'h2,h3{text-align:center;margin:8px 0}p{margin:14px 0}' +
+      'table{width:100%;border-collapse:collapse;font-size:12px}' +
+      'th,td{border:1px solid #777;padding:8px;text-align:right}' +
+      'th{background:#fceaf2}@media print{body{padding:0}}</style>' +
+      '</head><body><h2>صن شاين للاستيراد والتصدير</h2>' +
+      '<h3>قائمة طلبات مرتجعات المبيعات</h3>' +
+      '<p>تاريخ الطباعة: ' + new Date().toLocaleString('ar-EG') + '</p>' +
+      table.outerHTML + '</body></html>'
+    );
+    win.document.close();
+    win.focus();
+    setTimeout(function(){ win.print(); }, 350);
+  };
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', refreshButtons);
+  } else {
+    refreshButtons();
+  }
+  const observer = new MutationObserver(refreshButtons);
+  observer.observe(document.documentElement, {childList:true, subtree:true});
+})();
+</script>
+
 
 </body></html>

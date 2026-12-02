@@ -116,7 +116,16 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <h3>مرتجعات المبيعات</h3>
 <p class="muted">يسجل الموظف طلب مرتجع من فاتورة مبيعات أصلية فقط. لا يتغير المخزون أو رصيد العميل عند إنشاء الطلب. عند اعتماد المدير تُعاد الكمية إلى المخزون وتُضاف قيمة المرتجع إلى رصيد العميل في كشف الحساب بالجنيه المصري، مرة واحدة فقط.</p>
 <div class="finance-section"><h4>إنشاء طلب مرتجع</h4><div class="grid">
-<div><label>فاتورة المبيعات الأصلية</label><select id="returnSaleSelect" onchange="returnLoadLines()"><option value="">جارٍ تحميل الفواتير...</option></select></div>
+<div>
+<label>اسم العميل</label>
+<input id="returnCustomerSearch" type="search" placeholder="ابحث باسم العميل..." oninput="returnFilterCustomers()" autocomplete="off">
+<select id="returnCustomerSelect" onchange="returnCustomerChanged()"><option value="">جارٍ تحميل العملاء...</option></select>
+</div>
+<div>
+<label>فاتورة العميل الأصلية</label>
+<input id="returnInvoiceSearch" type="search" placeholder="ابحث برقم الفاتورة..." oninput="returnFilterInvoices()" autocomplete="off" disabled>
+<select id="returnSaleSelect" onchange="returnLoadLines()" disabled><option value="">اختر العميل أولاً</option></select>
+</div>
 <div><label>الصنف من الفاتورة</label><select id="returnLineSelect"><option value="">اختر الفاتورة أولاً</option></select></div>
 <div><label>الكمية المرتجعة</label><input id="returnQty" type="number" min="0.001" step="0.001"></div>
 <div><label>سبب المرتجع</label><input id="returnReason" placeholder="اكتب سبب المرتجع"></div>
@@ -2754,13 +2763,81 @@ async function repReturnReview(id,approve){
  alert(approve?'تم اعتماد طلب المرتجع.':'تم رفض طلب المرتجع.');await repReturnLoadRequests();if(currentSalesRep)await loadOwnRepStatement();
 }
 
-// Sales returns module: requests require an original sales invoice and manager approval.
+// Sales returns module: choose customer first, then one of that customer's original invoices.
+let returnSalesCache = [];
+let returnCustomersCache = [];
+function returnCustomerChanged(){
+ $('returnInvoiceSearch').value='';
+ returnFilterInvoices();
+}
+function returnFilterCustomers(){
+ const sel=$('returnCustomerSelect'); if(!sel)return;
+ const q=String($('returnCustomerSearch')?.value||'').trim().toLocaleLowerCase();
+ const current=sel.value;
+ const list=returnCustomersCache.filter(c=>!q||String(c.name||'').toLocaleLowerCase().includes(q));
+ sel.innerHTML='<option value="">اختر العميل</option>'+list.map(c=>`<option value="${esc(c.id)}">${esc(c.name||('عميل #'+c.id))}</option>`).join('');
+ if(list.some(c=>String(c.id)===String(current)))sel.value=current;
+ returnFilterInvoices();
+}
+function returnFilterInvoices(){
+ const customerId=$('returnCustomerSelect')?.value||'';
+ const sel=$('returnSaleSelect'); if(!sel)return;
+ const search=String($('returnInvoiceSearch')?.value||'').trim().toLocaleLowerCase();
+ if(!customerId){
+   sel.innerHTML='<option value="">اختر العميل أولاً</option>';sel.disabled=true;
+   $('returnInvoiceSearch').disabled=true;
+   $('returnLineSelect').innerHTML='<option value="">اختر الفاتورة أولاً</option>';
+   return;
+ }
+ $('returnInvoiceSearch').disabled=false;
+ const current=sel.value;
+ const list=returnSalesCache.filter(x=>String(x.customer_id)===String(customerId)&&
+   (!search||String(x.invoice_number||'').toLocaleLowerCase().includes(search)));
+ sel.innerHTML='<option value="">اختر فاتورة العميل</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x.invoice_number||x.id)} — ${esc(x.invoice_date||'')}</option>`).join('');
+ sel.disabled=false;
+ if(list.some(x=>String(x.id)===String(current)))sel.value=current;
+ if(!sel.value)$('returnLineSelect').innerHTML='<option value="">اختر الفاتورة أولاً</option>';
+}
 async function returnLoadSales(){
- const sel=$('returnSaleSelect'); if(!sel||!sb)return;
- sel.innerHTML='<option value="">جارٍ تحميل الفواتير...</option>';
- const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_date').order('invoice_date',{ascending:false}).limit(500);
- if(error){sel.innerHTML='<option value="">تعذر تحميل الفواتير</option>';$('returnMsg').textContent=error.message;return;}
- sel.innerHTML='<option value="">اختر فاتورة أصلية</option>'+(data||[]).map(x=>`<option value="${x.id}">${esc(x.invoice_number||x.id)} — ${esc(x.invoice_date||'')}</option>`).join('');
+ const customerSel=$('returnCustomerSelect'),invoiceSel=$('returnSaleSelect');
+ if(!customerSel||!sb)return;
+ customerSel.innerHTML='<option value="">جارٍ تحميل العملاء...</option>';
+ invoiceSel.innerHTML='<option value="">اختر العميل أولاً</option>';invoiceSel.disabled=true;
+ $('returnInvoiceSearch').value='';$('returnInvoiceSearch').disabled=true;
+ $('returnCustomerSearch').value='';
+ $('returnLineSelect').innerHTML='<option value="">اختر الفاتورة أولاً</option>';
+ try{
+   let sales=[],customers=[],from=0,batch=500;
+   while(true){
+     const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_date')
+       .order('invoice_date',{ascending:false}).range(from,from+batch-1);
+     if(error)throw error;
+     sales=sales.concat(data||[]);
+     if(!data||data.length<batch)break;
+     from+=batch;
+   }
+   from=0;
+   while(true){
+     const {data,error}=await sb.from('customers').select('id,name').order('name').range(from,from+batch-1);
+     if(error)throw error;
+     customers=customers.concat(data||[]);
+     if(!data||data.length<batch)break;
+     from+=batch;
+   }
+   returnSalesCache=sales.filter(x=>x.customer_id!==null&&x.customer_id!==undefined);
+   const names=new Map(customers.map(c=>[String(c.id),c.name]));
+   const used=[...new Set(returnSalesCache.map(x=>String(x.customer_id)))];
+   returnCustomersCache=used.map(id=>({id,name:names.get(id)||('عميل #'+id)}))
+     .sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+   returnFilterCustomers();
+   $('returnMsg').textContent='';
+   if(!returnCustomersCache.length)$('returnCustomerSelect').innerHTML='<option value="">لا توجد فواتير مرتبطة بعملاء</option>';
+ }catch(error){
+   returnSalesCache=[];returnCustomersCache=[];
+   customerSel.innerHTML='<option value="">تعذر تحميل العملاء</option>';
+   invoiceSel.innerHTML='<option value="">تعذر تحميل الفواتير</option>';
+   $('returnMsg').textContent='تعذر تحميل العملاء والفواتير: '+(error.message||error);
+ }
 }
 async function returnLoadLines(){
  const saleId=$('returnSaleSelect')?.value,sel=$('returnLineSelect');if(!sel)return;

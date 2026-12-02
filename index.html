@@ -1478,8 +1478,18 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
   window.loadCustomerStatement=async function(){
     const customerId=el('statementCustomer')?.value;
     if(!customerId){financeMsg('statementMsg','اختر العميل أولاً.',false);return}
-    const customer=financeCustomers.find(c=>String(c.id)===String(customerId));
-    if(!customer){financeMsg('statementMsg','لم يتم العثور على بيانات العميل.',false);return}
+    // Always resolve the selected customer from the database by its primary key.
+    // Do not trust a possibly stale customer cache when building financial statements.
+    const customerResult=await sb.from('customers')
+      .select('id,name,phone,sales_rep_id')
+      .eq('id',customerId)
+      .maybeSingle();
+    if(customerResult.error){financeMsg('statementMsg','تعذر تحميل بيانات العميل مباشرة: '+customerResult.error.message,false);return}
+    const customer=customerResult.data;
+    if(!customer || !String(customer.name||'').trim()){
+      financeMsg('statementMsg','لم يتم العثور على اسم العميل الصحيح في سجل العملاء. راجع رقم العميل المختار.',false);return
+    }
+    const statementCustomerName=String(customer.name).trim();
     let assignedRepName='غير مرتبط بمندوب';
     if(customer.sales_rep_id){
       const repResult=await sb.from('sales_reps').select('id,name').eq('id',customer.sales_rep_id).maybeSingle();
@@ -1547,12 +1557,19 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     const fmt=n=>Number(n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
     const body=rows.map(x=>{
       const invoiceId=x.sale_invoice_id;
-      const invoiceNo=invoiceId?(invoiceNumbers.get(String(invoiceId))||('#'+invoiceId)):'';
+      // Invoice number can exist in the transaction description even when the FK is null,
+      // or when RLS prevents the related sales row from being returned.
+      const descriptionInvoice=(String(x.description||'').match(/(?:INV|inv)[-\s/#]*[A-Z0-9-]+/i)?.[0]||'').replace(/\s+/g,'').toUpperCase();
+      const linkedInvoice=invoiceId?String(invoiceNumbers.get(String(invoiceId))||'').trim():'';
+      const invoiceNo=linkedInvoice || descriptionInvoice || (invoiceId?'#'+invoiceId:'');
       const names=invoiceId&&!x.return_request_id?(invoiceItems.get(String(invoiceId))||[]):[];
-      const description=names.length?names.map(item=>safe(item.name)+' × '+Number(item.quantity).toLocaleString('ar-EG')+' × '+fmt(item.price)+' جنيه').join(' | '):(x.description||'');
+      const description=names.length?names.map(item=>safe(item.name)+' × '+Number(item.quantity).toLocaleString('ar-EG')+' × '+fmt(item.price)+' جنيه').join(' | '):(safe(x.description||''));
       x.displayDescription=description;
-      return `<tr><td>${safe(x.transaction_date||'')}</td><td><span style="font-size:11px;line-height:1.6;font-weight:600">${description}</span></td><td>${invoiceNo?safe(invoiceNo):'—'}</td><td>${invoiceId?safe(invoiceRepNames.get(String(invoiceId))||'—'):'—'}</td><td>${fmt(x.debit)}</td><td>${fmt(x.credit)}</td><td>${fmt(x.balance)}</td></tr>`;
-    }).join('')||'<tr><td colspan="8">لا توجد حركات خلال الفترة المحددة.</td></tr>';
+      // Keep each value explicitly tied to its own named column; isolate LTR invoice text.
+      const customerCell=safe(statementCustomerName);
+      const invoiceCell=invoiceNo?`<bdi dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">${safe(invoiceNo)}</bdi>`:'—';
+      return `<tr><td data-col="date" dir="ltr">${safe(x.transaction_date||'')}</td><td data-col="description"><span style="font-size:11px;line-height:1.6;font-weight:600">${description}</span></td><td data-col="customer" dir="rtl">${customerCell}</td><td data-col="invoice" dir="ltr">${invoiceCell}</td><td data-col="debit">${fmt(x.debit)}</td><td data-col="credit">${fmt(x.credit)}</td><td data-col="balance">${fmt(x.balance)}</td></tr>`;
+    }).join('')||'<tr><td colspan="7">لا توجد حركات خلال الفترة المحددة.</td></tr>';
     el('statementRows').innerHTML=body;
     el('statementSummary').innerHTML=`<div class="finance-stat"><b>الرصيد السابق</b><strong>${fmt(opening)} جنيه</strong></div><div class="finance-stat"><b>إجمالي المدين</b><strong>${fmt(totalDebit)} جنيه</strong></div><div class="finance-stat"><b>إجمالي الدائن</b><strong>${fmt(totalCredit)} جنيه</strong></div><div class="finance-stat"><b>الرصيد النهائي</b><strong>${fmt(balance)} جنيه</strong></div>`;
     const statementLogo=el('statementCompanyLogo');
@@ -1583,8 +1600,13 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
       h2{margin:0 0 6px;color:#a90d58;font-size:22px}.finance-stats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
       .finance-stat{border:1px solid #bbb;border-radius:6px;padding:8px;min-width:150px;flex:1}
       .finance-stat b{display:block;margin-bottom:5px}.finance-stat strong{font-size:14px}
-      table{width:100%;border-collapse:collapse;margin-top:12px;table-layout:auto}
-      th,td{border:1px solid #888;padding:7px 6px;text-align:right;vertical-align:top}
+      table{width:100%;border-collapse:collapse;margin-top:12px;table-layout:fixed;direction:rtl}
+      th,td{border:1px solid #888;padding:7px 6px;text-align:center;vertical-align:top}
+      th:nth-child(1),td:nth-child(1){width:11%}
+      th:nth-child(2),td:nth-child(2){width:29%}
+      th:nth-child(3),td:nth-child(3){width:17%;direction:rtl}
+      th:nth-child(4),td:nth-child(4){width:16%;direction:ltr;text-align:center}
+      th:nth-child(n+5),td:nth-child(n+5){width:9%}
       th{background:#f4e4ec!important;font-weight:bold;print-color-adjust:exact;-webkit-print-color-adjust:exact}
       .muted{margin-top:12px;color:#444}
       @media print{body{padding:0}.finance-table{overflow:visible!important}}

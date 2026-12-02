@@ -118,8 +118,10 @@ body button, body input, body select, body textarea, body label { font-weight: 6
 <div class="finance-section"><h4>إنشاء طلب مرتجع</h4><div class="grid">
 <div>
 <label>اسم العميل</label>
-<input id="returnCustomerSearch" type="search" placeholder="ابحث باسم العميل..." oninput="returnFilterCustomers()" autocomplete="off">
-<select id="returnCustomerSelect" onchange="returnCustomerChanged()"><option value="">جارٍ تحميل العملاء...</option></select>
+<input id="returnCustomerSearch" type="search" placeholder="اكتب اسم العميل..." oninput="returnFilterCustomers()" autocomplete="off">
+<div id="returnCustomerResults" class="return-customer-results" style="display:none;max-height:220px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:8px;background:#fff;margin-top:6px;text-align:right"></div>
+<div id="returnCustomerChosen" class="muted" style="margin-top:5px;font-size:13px">لم يتم اختيار عميل بعد</div>
+<select id="returnCustomerSelect" onchange="returnCustomerChanged()" style="display:none"><option value="">جارٍ تحميل العملاء...</option></select>
 </div>
 <div>
 <label>فاتورة العميل الأصلية</label>
@@ -2763,7 +2765,7 @@ async function repReturnReview(id,approve){
  alert(approve?'تم اعتماد طلب المرتجع.':'تم رفض طلب المرتجع.');await repReturnLoadRequests();if(currentSalesRep)await loadOwnRepStatement();
 }
 
-// Sales returns module: customer-first selection with Arabic-tolerant search.
+// Sales returns module: visible live customer suggestions.
 let returnSalesCache = [];
 let returnCustomersCache = [];
 function returnNormalizeSearch(value){
@@ -2780,16 +2782,44 @@ function returnCustomerChanged(){
  $('returnInvoiceSearch').value='';
  returnFilterInvoices();
 }
-function returnFilterCustomers(){
- const sel=$('returnCustomerSelect'); if(!sel)return;
- const q=returnNormalizeSearch($('returnCustomerSearch')?.value||'');
- const current=sel.value;
- const list=returnCustomersCache.filter(c=>!q||returnNormalizeSearch(c.name).includes(q));
- sel.innerHTML='<option value="">'+(list.length?'اختر العميل':'لا توجد أسماء مطابقة')+'</option>'+
-   list.map(c=>`<option value="${esc(c.id)}">${esc(c.name||('عميل #'+c.id))}</option>`).join('');
- if(list.some(c=>String(c.id)===String(current)))sel.value=current;
- returnFilterInvoices();
+function returnChooseCustomer(id){
+ const customer=returnCustomersCache.find(c=>String(c.id)===String(id));
+ if(!customer)return;
+ const sel=$('returnCustomerSelect');
+ sel.innerHTML='<option value="">اختر العميل</option>'+
+   returnCustomersCache.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+ sel.value=String(customer.id);
+ $('returnCustomerSearch').value=customer.name;
+ $('returnCustomerChosen').textContent='العميل المختار: '+customer.name;
+ $('returnCustomerResults').style.display='none';
+ returnCustomerChanged();
 }
+function returnFilterCustomers(){
+ const box=$('returnCustomerResults');
+ if(!box)return;
+ const q=returnNormalizeSearch($('returnCustomerSearch')?.value||'');
+ const selected=$('returnCustomerSelect')?.value||'';
+ if(selected && q===returnNormalizeSearch($('returnCustomerChosen')?.textContent?.replace(/^العميل المختار:\s*/,''))){
+   box.style.display='none'; return;
+ }
+ const matches=returnCustomersCache.filter(c=>!q||returnNormalizeSearch(c.name).includes(q));
+ const shown=matches.slice(0,80);
+ if(!returnCustomersCache.length){
+   box.innerHTML='<div style="padding:10px;color:#b42318">لم يتم تحميل أسماء العملاء بعد. اضغط تحديث الفواتير.</div>';
+ }else if(!shown.length){
+   box.innerHTML='<div style="padding:10px;color:#b42318">لا توجد أسماء مطابقة. تأكد من كتابة الاسم.</div>';
+ }else{
+   box.innerHTML=shown.map(c=>`<button type="button" data-return-customer-id="${esc(c.id)}" style="display:block;width:100%;text-align:right;background:#fff;color:#1f2937;border:0;border-bottom:1px solid #e5e7eb;padding:10px 12px;cursor:pointer">${esc(c.name)}</button>`).join('');
+ }
+ box.style.display='block';
+}
+document.addEventListener('click',function(e){
+ const btn=e.target.closest('#returnCustomerResults [data-return-customer-id]');
+ if(btn){e.preventDefault();returnChooseCustomer(btn.getAttribute('data-return-customer-id'));return;}
+ if(!e.target.closest('#returnCustomerSearch')&&!e.target.closest('#returnCustomerResults')){
+   const box=$('returnCustomerResults');if(box)box.style.display='none';
+ }
+});
 function returnFilterInvoices(){
  const customerId=$('returnCustomerSelect')?.value||'';
  const sel=$('returnSaleSelect'); if(!sel)return;
@@ -2817,6 +2847,8 @@ async function returnLoadSales(){
  invoiceSel.innerHTML='<option value="">اختر العميل أولاً</option>';invoiceSel.disabled=true;
  $('returnInvoiceSearch').value='';$('returnInvoiceSearch').disabled=true;
  $('returnCustomerSearch').value='';
+ $('returnCustomerChosen').textContent='لم يتم اختيار عميل بعد';
+ $('returnCustomerResults').style.display='none';
  $('returnLineSelect').innerHTML='<option value="">اختر الفاتورة أولاً</option>';
  try{
    let sales=[],customers=[],from=0,batch=500;
@@ -2837,17 +2869,18 @@ async function returnLoadSales(){
      from+=batch;
    }
    returnSalesCache=sales.filter(x=>x.customer_id!==null&&x.customer_id!==undefined);
-   // Show all registered customers; invoice list is restricted to the selected customer's invoices.
    returnCustomersCache=customers.map(c=>({id:c.id,name:c.name||('عميل #'+c.id)}))
      .sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
-   returnFilterCustomers();
-   $('returnMsg').textContent='';
-   if(!returnCustomersCache.length)customerSel.innerHTML='<option value="">لا يوجد عملاء مسجلون</option>';
+   customerSel.innerHTML='<option value="">اختر العميل</option>'+
+     returnCustomersCache.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+   $('returnMsg').textContent=returnCustomersCache.length
+     ? 'تم تحميل '+returnCustomersCache.length+' عميل. اكتب الاسم لعرض النتائج.'
+     : 'لا توجد سجلات عملاء مرئية لهذا الحساب.';
  }catch(error){
    returnSalesCache=[];returnCustomersCache=[];
    customerSel.innerHTML='<option value="">تعذر تحميل العملاء</option>';
    invoiceSel.innerHTML='<option value="">تعذر تحميل الفواتير</option>';
-   $('returnMsg').textContent='تعذر تحميل العملاء والفواتير: '+(error.message||error);
+   $('returnMsg').textContent='فشل تحميل العملاء أو الفواتير من قاعدة البيانات: '+(error.message||error);
  }
 }
 async function returnLoadLines(){

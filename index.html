@@ -2763,26 +2763,37 @@ async function repReturnReview(id,approve){
  alert(approve?'تم اعتماد طلب المرتجع.':'تم رفض طلب المرتجع.');await repReturnLoadRequests();if(currentSalesRep)await loadOwnRepStatement();
 }
 
-// Sales returns module: choose customer first, then one of that customer's original invoices.
+// Sales returns module: customer-first selection with Arabic-tolerant search.
 let returnSalesCache = [];
 let returnCustomersCache = [];
+function returnNormalizeSearch(value){
+ return String(value||'').toLocaleLowerCase('ar')
+   .normalize('NFKD')
+   .replace(/[\u064B-\u065F\u0670\u0640]/g,'')
+   .replace(/[أإآٱ]/g,'ا')
+   .replace(/[ىئ]/g,'ي')
+   .replace(/ة/g,'ه')
+   .replace(/\s+/g,' ')
+   .trim();
+}
 function returnCustomerChanged(){
  $('returnInvoiceSearch').value='';
  returnFilterInvoices();
 }
 function returnFilterCustomers(){
  const sel=$('returnCustomerSelect'); if(!sel)return;
- const q=String($('returnCustomerSearch')?.value||'').trim().toLocaleLowerCase();
+ const q=returnNormalizeSearch($('returnCustomerSearch')?.value||'');
  const current=sel.value;
- const list=returnCustomersCache.filter(c=>!q||String(c.name||'').toLocaleLowerCase().includes(q));
- sel.innerHTML='<option value="">اختر العميل</option>'+list.map(c=>`<option value="${esc(c.id)}">${esc(c.name||('عميل #'+c.id))}</option>`).join('');
+ const list=returnCustomersCache.filter(c=>!q||returnNormalizeSearch(c.name).includes(q));
+ sel.innerHTML='<option value="">'+(list.length?'اختر العميل':'لا توجد أسماء مطابقة')+'</option>'+
+   list.map(c=>`<option value="${esc(c.id)}">${esc(c.name||('عميل #'+c.id))}</option>`).join('');
  if(list.some(c=>String(c.id)===String(current)))sel.value=current;
  returnFilterInvoices();
 }
 function returnFilterInvoices(){
  const customerId=$('returnCustomerSelect')?.value||'';
  const sel=$('returnSaleSelect'); if(!sel)return;
- const search=String($('returnInvoiceSearch')?.value||'').trim().toLocaleLowerCase();
+ const search=returnNormalizeSearch($('returnInvoiceSearch')?.value||'');
  if(!customerId){
    sel.innerHTML='<option value="">اختر العميل أولاً</option>';sel.disabled=true;
    $('returnInvoiceSearch').disabled=true;
@@ -2792,8 +2803,9 @@ function returnFilterInvoices(){
  $('returnInvoiceSearch').disabled=false;
  const current=sel.value;
  const list=returnSalesCache.filter(x=>String(x.customer_id)===String(customerId)&&
-   (!search||String(x.invoice_number||'').toLocaleLowerCase().includes(search)));
- sel.innerHTML='<option value="">اختر فاتورة العميل</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x.invoice_number||x.id)} — ${esc(x.invoice_date||'')}</option>`).join('');
+   (!search||returnNormalizeSearch(x.invoice_number||'').includes(search)));
+ sel.innerHTML='<option value="">'+(list.length?'اختر فاتورة العميل':'لا توجد فواتير مطابقة لهذا العميل')+'</option>'+
+   list.map(x=>`<option value="${esc(x.id)}">${esc(x.invoice_number||x.id)} — ${esc(x.invoice_date||'')}</option>`).join('');
  sel.disabled=false;
  if(list.some(x=>String(x.id)===String(current)))sel.value=current;
  if(!sel.value)$('returnLineSelect').innerHTML='<option value="">اختر الفاتورة أولاً</option>';
@@ -2825,13 +2837,12 @@ async function returnLoadSales(){
      from+=batch;
    }
    returnSalesCache=sales.filter(x=>x.customer_id!==null&&x.customer_id!==undefined);
-   const names=new Map(customers.map(c=>[String(c.id),c.name]));
-   const used=[...new Set(returnSalesCache.map(x=>String(x.customer_id)))];
-   returnCustomersCache=used.map(id=>({id,name:names.get(id)||('عميل #'+id)}))
+   // Show all registered customers; invoice list is restricted to the selected customer's invoices.
+   returnCustomersCache=customers.map(c=>({id:c.id,name:c.name||('عميل #'+c.id)}))
      .sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
    returnFilterCustomers();
    $('returnMsg').textContent='';
-   if(!returnCustomersCache.length)$('returnCustomerSelect').innerHTML='<option value="">لا توجد فواتير مرتبطة بعملاء</option>';
+   if(!returnCustomersCache.length)customerSel.innerHTML='<option value="">لا يوجد عملاء مسجلون</option>';
  }catch(error){
    returnSalesCache=[];returnCustomersCache=[];
    customerSel.innerHTML='<option value="">تعذر تحميل العملاء</option>';

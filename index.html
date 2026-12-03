@@ -1812,6 +1812,8 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
       option.hidden=!!q&&!searchable.includes(q);
     });
   }
+  // Expose the handler because the finance form calls it from inline oninput.
+  window.filterFinanceCustomerOptions=filterFinanceCustomerOptions;
   function financePageHtml(){
     const bal=calcBalances();
     const bankRows=financeBanks.map(b=>`<tr><td>${safe(b.bank_name)}</td><td>${safe(b.account_name||'')}</td><td>${safe(b.account_number||'')}</td><td>${money(b.opening_balance)}</td><td>${money(bal.bank.get(String(b.id))||0)}</td><td>${b.is_active?'نشط':'موقوف'}</td><td>${role==='admin'?`<button type="button" onclick="editFinanceBank('${safe(b.id)}')">تعديل</button> <button type="button" class="secondary" onclick="openBankStatementFor('${safe(b.id)}')">كشف الحساب</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="7">لا توجد حسابات بنكية حتى الآن.</td></tr>';

@@ -752,10 +752,31 @@ async function createSalesRep(){
   }
   const authUserId=authUser?.user_id||authUser?.id;
   if(!authUserId){msg('repMsg','تم العثور على اسم المستخدم لكن خدمة الحسابات لم تُرجع معرف الحساب. لم يتم إنشاء سجل مندوب غير مرتبط.',false);return}
-  const rep=await sb.from('sales_reps').insert({name,username,phone:phone||null,address:address||null,user_id:authUserId,is_active:true});
-  if(rep.error)throw new Error('حساب الدخول موجود، لكن تعذر ربطه بملف المندوب: '+rep.error.message);
+  // إنشاء/إعادة استخدام مخزن سيارة المندوب وربطه بملفه قبل إتمام الإضافة.
+  const vehicleWarehouseName='سيارة '+name;
+  const existingWarehouse=await sb.from('warehouses').select('id,name,is_active').eq('name',vehicleWarehouseName).maybeSingle();
+  if(existingWarehouse.error)throw new Error('تعذر التحقق من مخزن سيارة المندوب: '+existingWarehouse.error.message);
+  let vehicleWarehouseId=existingWarehouse.data?.id||null;
+  let createdVehicleWarehouse=false;
+  if(vehicleWarehouseId && existingWarehouse.data?.is_active===false){
+   const reactivated=await sb.from('warehouses').update({is_active:true}).eq('id',vehicleWarehouseId);
+   if(reactivated.error)throw new Error('مخزن السيارة موجود لكنه متوقف وتعذر تفعيله: '+reactivated.error.message);
+  }
+  if(!vehicleWarehouseId){
+   const createdWarehouse=await sb.from('warehouses').insert({name:vehicleWarehouseName,is_active:true}).select('id').single();
+   if(createdWarehouse.error)throw new Error('تعذر إنشاء مخزن السيارة «'+vehicleWarehouseName+'»: '+createdWarehouse.error.message);
+   vehicleWarehouseId=createdWarehouse.data?.id;
+   createdVehicleWarehouse=true;
+  }
+  if(!vehicleWarehouseId)throw new Error('لم يتم الحصول على رقم مخزن السيارة.');
+  const rep=await sb.from('sales_reps').insert({name,username,phone:phone||null,address:address||null,user_id:authUserId,is_active:true,warehouse_id:vehicleWarehouseId});
+  if(rep.error){
+   if(createdVehicleWarehouse)await sb.from('warehouses').delete().eq('id',vehicleWarehouseId);
+   throw new Error('تعذر ربط المندوب بمخزن السيارة: '+rep.error.message);
+  }
   ['repName','repPhone','repAddress','repUsername','repPassword'].forEach(id=>$(id).value='');
-  msg('repMsg','تم ربط حساب الدخول الموجود بالمندوب بنجاح دون إنشاء حساب مكرر.',true);
+  msg('repMsg','تم إنشاء حساب المندوب وربطه تلقائيًا بمخزن «'+vehicleWarehouseName+'» بنجاح.',true);
+  await loadWarehouses();
   await loadSalesReps();
  }catch(e){msg('repMsg','تعذر إكمال إنشاء/ربط المندوب: '+(e?.message||e),false)}
 }

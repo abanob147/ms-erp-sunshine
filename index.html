@@ -930,36 +930,6 @@ function printRepCustomerStatement(){
  const source=$('repCustomerStatementPrint');if(!source)return;
  const w=window.open('','_blank','width=1000,height=750');if(!w){alert('اسمح بفتح النوافذ المنبثقة ثم أعد الطباعة.');return;}
  w.document.open();w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب عميل</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#111;padding:12px}#repCustomerStatementLogo{width:115px;height:85px;object-fit:contain;display:block!important}h3,h4{text-align:center}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #777;padding:8px;text-align:right}.finance-stats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.finance-stat{border:1px solid #aaa;padding:9px;min-width:150px;flex:1}.finance-stat b,.finance-stat strong{display:block;margin-bottom:5px}</style></head><body>${source.innerHTML}
-
-
-<style id="sunshine-pink-highlight-section-name-only">
-/* Active sidebar highlight applies to the section name only; keep its image/icon unhighlighted. */
-#application .side nav#nav button.active,
-#application .side nav#nav button.active:hover,
-#application .side nav#nav button[aria-current="page"] {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  color: #202438 !important;
-}
-#application .side nav#nav button.active > span,
-#application .side nav#nav button[aria-current="page"] > span {
-  display: inline-block !important;
-  background: #b00058 !important;
-  color: #ffffff !important;
-  padding: 8px 12px !important;
-  border-radius: 9px !important;
-}
-#application .side nav#nav button.active > .nav-icon-photo,
-#application .side nav#nav button[aria-current="page"] > .nav-icon-photo {
-  background: transparent !important;
-  box-shadow: none !important;
-}
-#application .side nav#nav button:not(.active):hover {
-  background: transparent !important;
-}
-</style>
-
 </body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
 }
 
@@ -4470,4 +4440,28 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 })();
 
 </script>
+
+<style id="sunshine-pink-highlight-section-name-only">
+/* Highlight only the active section label; leave the section icon unchanged. */
+#application .side nav#nav button.active,
+#application .side nav#nav button[aria-current="page"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+#application .side nav#nav button.active > span,
+#application .side nav#nav button[aria-current="page"] > span {
+  display: inline-block !important;
+  background: #b00058 !important;
+  color: #ffffff !important;
+  padding: 8px 12px !important;
+  border-radius: 9px !important;
+}
+#application .side nav#nav button.active > .nav-icon-photo,
+#application .side nav#nav button[aria-current="page"] > .nav-icon-photo {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+</style>
+
 </body></html>

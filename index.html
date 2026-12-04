@@ -4373,4 +4373,71 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 </script>
 
 
+<script id="sunshine-unified-navigation-fix">
+/* Sunshine ERP: unified page visibility guard (navigation reliability fix) */
+(function(){
+  if (window.__sunshineUnifiedNavigationInstalled) return;
+  window.__sunshineUnifiedNavigationInstalled = true;
+
+  const directPages = new Set([
+    'dashboard','items','warehouses','shipments','sales','returns','customers',
+    'sales-reps','rep-collections','rep-returns'
+  ]);
+  const repAllowed = new Set([
+    'dashboard','items','warehouses','sales','customers','rep-collections','rep-returns'
+  ]);
+
+  function isBlocked(id){
+    if (typeof currentSalesRep !== 'undefined' && currentSalesRep && !repAllowed.has(id)) return true;
+    if ((id === 'shipments' || id === 'sales-reps' || id === 'suppliers' ||
+         id === 'reports' || id === 'purchases' || id === 'settings') && (typeof role === 'undefined' || role !== 'admin')) return true;
+    return false;
+  }
+
+  function normalizeVisibility(id){
+    const main = document.querySelector('#application main');
+    if (!main) return;
+
+    // Hide every top-level content page, not just the original five sections.
+    main.querySelectorAll(':scope > [id]').forEach(node => {
+      node.classList.add('hidden');
+    });
+
+    let target = directPages.has(id) ? document.getElementById(id) : null;
+    if (target && target.parentElement === main) {
+      target.classList.remove('hidden');
+      if (id !== 'placeholder') document.getElementById('placeholder')?.classList.remove('finance-page');
+    } else {
+      const placeholder = document.getElementById('placeholder');
+      if (placeholder) {
+        placeholder.classList.remove('hidden');
+        // Dynamic pages render inside the shared placeholder.
+        if (['accounts','checks','settings','suppliers','purchases','reports','hr','bank-directory','purchase-returns'].includes(id)) {
+          placeholder.classList.add('finance-page');
+        }
+      }
+    }
+  }
+
+  function install(){
+    if (typeof window.openPage !== 'function' || window.openPage.__sunshineUnifiedNavigation) return;
+    const previous = window.openPage;
+    const unified = function(id, btn){
+      if (isBlocked(id)) return previous.apply(this, arguments);
+      const result = previous.apply(this, arguments);
+      normalizeVisibility(id);
+      return result;
+    };
+    unified.__sunshineUnifiedNavigation = true;
+    window.openPage = unified;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', install, {once:true});
+  } else {
+    install();
+  }
+})();
+
+</script>
 </body></html>

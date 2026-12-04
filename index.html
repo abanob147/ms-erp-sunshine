@@ -713,19 +713,44 @@ async function sunshineEdgeFunctionError(error,data){
 async function createSalesRep(){
  if(role!=='admin'){alert('إضافة المندوبين متاحة للمدير فقط');return}
  const name=$('repName').value.trim(),phone=$('repPhone').value.trim(),address=$('repAddress').value.trim(),username=$('repUsername').value.trim().toLowerCase(),password=$('repPassword').value;
- if(!name||!/^[a-z0-9._-]{3,30}$/.test(username)||password.length<8){msg('repMsg','أدخل الاسم واسم مستخدم إنجليزي من 3 إلى 30 حرفًا وكلمة مرور 8 أحرف على الأقل.',false);return}
- msg('repMsg','جارٍ إنشاء حساب الدخول...',true);
- let created;
- try{created=await sb.functions.invoke('admin-create-employee',{body:{name,username,password}})}
- catch(e){msg('repMsg','تعذر الاتصال بخدمة إنشاء الحساب: '+(e?.message||e),false);return}
- if(created.error||created.data?.error){msg('repMsg','تعذر إنشاء حساب الدخول: '+await sunshineEdgeFunctionError(created.error,created.data),false);return}
- const users=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
- if(users.error||users.data?.error){msg('repMsg','تم إنشاء حساب الدخول، لكن تعذر ربطه بالمندوب. لا تنشئ الحساب مرة أخرى؛ راجع قائمة الموظفين واربط الحساب بعد إصلاح الخدمة.',false);return}
- const authUser=(users.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
- if(!authUser?.user_id){msg('repMsg','تم إنشاء حساب الدخول، لكن لم أتمكن من قراءة معرفه لربطه. راجع حسابات الموظفين.',false);return}
- const rep=await sb.from('sales_reps').insert({name,username,phone:phone||null,address:address||null,user_id:authUser.user_id,is_active:true});
- if(rep.error){msg('repMsg','تم إنشاء حساب الدخول لكن تعذر حفظ ملف المندوب: '+rep.error.message,false);return}
- ['repName','repPhone','repAddress','repUsername','repPassword'].forEach(id=>$(id).value='');msg('repMsg','تم إنشاء حساب المندوب وربطه بمخزن سيارته تلقائيًا.',true);await loadSalesReps();
+ if(!name||!/^[a-z0-9._-]{3,30}$/.test(username)){msg('repMsg','أدخل اسم المندوب واسم مستخدم إنجليزي صحيح من 3 إلى 30 حرفًا.',false);return}
+ msg('repMsg','جارٍ التحقق من الحساب وربطه بالمندوب...',true);
+ try{
+  // Prevent duplicate representative profiles before touching Auth.
+  const existingRep=await sb.from('sales_reps').select('id,name,user_id').eq('username',username).maybeSingle();
+  if(existingRep.error)throw new Error('تعذر التحقق من قائمة المندوبين: '+existingRep.error.message);
+  if(existingRep.data){msg('repMsg','اسم المستخدم مرتبط بالفعل بمندوب مسجل: '+(existingRep.data.name||'')+'. استخدم تحديث القائمة بدل إنشاء حساب جديد.',false);return}
+
+  // Reuse an Auth account left behind by a previous incomplete attempt.
+  const listed=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
+  if(listed.error||listed.data?.error)throw new Error('تعذر فحص الحسابات الموجودة: '+await sunshineEdgeFunctionError(listed.error,listed.data));
+  let authUser=(listed.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
+
+  if(!authUser){
+   if(password.length<8){msg('repMsg','الحساب غير موجود بعد. أدخل كلمة مرور لا تقل عن 8 أحرف لإنشائه.',false);return}
+   const created=await sb.functions.invoke('admin-create-employee',{body:{name,username,password}});
+   if(created.error||created.data?.error){
+    const reason=await sunshineEdgeFunctionError(created.error,created.data);
+    // If Auth reports an existing email, refresh the account list and reuse it if available.
+    if(/already been registered|already registered|already exists|موجود بالفعل|مسجل بالفعل/i.test(reason)){
+     const retry=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
+     if(!retry.error&&!retry.data?.error)authUser=(retry.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
+    }
+    if(!authUser){msg('repMsg','حساب الدخول بهذا الاسم موجود بالفعل، لكن خدمة إدارة الحسابات لم تُظهره لربطه. لم يتم إنشاء حساب مكرر. راجع قائمة حسابات الموظفين أو أرسل تفاصيل admin-manage-employees.',false);return}
+   }
+   if(!authUser){
+    const refreshed=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
+    if(refreshed.error||refreshed.data?.error)throw new Error('تم إنشاء حساب الدخول، لكن تعذر قراءة الحساب لربطه: '+await sunshineEdgeFunctionError(refreshed.error,refreshed.data));
+    authUser=(refreshed.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
+   }
+  }
+  if(!authUser?.user_id){msg('repMsg','تم العثور على اسم المستخدم لكن لم يظهر معرف الحساب user_id. لم يتم إنشاء سجل مندوب غير مرتبط.',false);return}
+  const rep=await sb.from('sales_reps').insert({name,username,phone:phone||null,address:address||null,user_id:authUser.user_id,is_active:true});
+  if(rep.error)throw new Error('حساب الدخول موجود، لكن تعذر ربطه بملف المندوب: '+rep.error.message);
+  ['repName','repPhone','repAddress','repUsername','repPassword'].forEach(id=>$(id).value='');
+  msg('repMsg','تم ربط حساب الدخول الموجود بالمندوب بنجاح دون إنشاء حساب مكرر.',true);
+  await loadSalesReps();
+ }catch(e){msg('repMsg','تعذر إكمال إنشاء/ربط المندوب: '+(e?.message||e),false)}
 }
 async function loadSalesRepStatement(){
  const id=$('repStatementSelect')?.value,rep=salesRepsCache.find(x=>String(x.id)===String(id));if(!rep){$('repStatementRows').innerHTML='<tr><td colspan="7">اختر مندوبًا لعرض كشف حسابه.</td></tr>';$('repStatementSummary').innerHTML='';return}$('repStatementRows').innerHTML='<tr><td colspan="7">جارٍ تحميل كشف الحساب...</td></tr>';

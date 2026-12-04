@@ -4464,4 +4464,44 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 }
 </style>
 
+
+<style id="sunshine-final-name-only-active-highlight">
+/* Keep every navigation button and icon unhighlighted.
+   Apply the pink highlight only to the section-name span,
+   including the selected section after clicking it. */
+#application .side nav#nav > button,
+#application .side nav#nav > button:hover,
+#application .side nav#nav > button:focus,
+#application .side nav#nav > button:focus-visible,
+#application .side nav#nav > button.active,
+#application .side nav#nav > button[aria-current="page"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+#application .side nav#nav > button > span {
+  display: inline-block !important;
+  background: transparent !important;
+  color: inherit !important;
+  border-radius: 9px !important;
+  padding: 8px 12px !important;
+  transition: background-color .15s ease, color .15s ease !important;
+}
+#application .side nav#nav > button.active > span,
+#application .side nav#nav > button[aria-current="page"] > span,
+#application .side nav#nav > button:hover > span,
+#application .side nav#nav > button:focus-visible > span {
+  background: #b00058 !important;
+  color: #ffffff !important;
+}
+#application .side nav#nav > button > img,
+#application .side nav#nav > button > .nav-icon-photo,
+#application .side nav#nav > button:hover > img,
+#application .side nav#nav > button.active > img {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+</style>
+
 </body></html>

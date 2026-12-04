@@ -588,7 +588,7 @@ function toggleSunshinePassword(button){
 let sb=null,role=null,itemsCache=[],warehousesCache=[],warehouseBalancesCache=[],customersCache=[],salesRepsCache=[],currentSalesRep=null,pendingSaleRequestId=null,editingItemId=null,editingCustomerId=null,editingSaleId=null;const $=id=>document.getElementById(id);
 function newSaleRequestId(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
 function saveConfig(){const u=$('url').value.trim(),k=$('key').value.trim();if(!u||!k){$('setupmsg').textContent='أدخل الرابط ومفتاح النشر العام';return}localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);connect()}
-function connect(){const defaultUrl='https://dgfkfjlduphyyguegglv.supabase.co';const defaultKey='sb_publishable_7GhAMXRCtAlATdS_O6gKJQ_H2PZE0sH';const u=localStorage.getItem('sun_url')||defaultUrl;const k=localStorage.getItem('sun_key')||defaultKey;if(!u||!k)return;localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);$('url').value=u;$('key').value=k;sb=window.supabase.createClient(u,k,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.sb=sb;$('setup').classList.add('hidden');$('login').classList.remove('hidden');sb.auth.getSession().then(async({data})=>{if(data.session)await enterApp()})}
+function connect(){const defaultUrl='https://dgfkfjlduphyyguegglv.supabase.co';const defaultKey='sb_publishable_7GhAMXRCtAlATdS_O6gKJQ_H2PZE0sH';const u=String(localStorage.getItem('sun_url')||defaultUrl||'').trim().replace(/\/+$/,'');const k=localStorage.getItem('sun_key')||defaultKey;if(!u||!k)return;localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);$('url').value=u;$('key').value=k;sb=window.supabase.createClient(u,k,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.sb=sb;$('setup').classList.add('hidden');$('login').classList.remove('hidden');sb.auth.getSession().then(async({data})=>{if(data.session)await enterApp()})}
 function chooseLoginType(type){
  $('loginType').value=type;
  document.querySelectorAll('[data-account-choice]').forEach(b=>b.classList.toggle('selected',b.dataset.accountChoice===type));
@@ -699,13 +699,26 @@ async function exportSalesRepStatementPdf(){
  const opt={margin:8,filename:'كشف_حساب_'+(rep?.name||'مندوب')+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true},jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}};
  try{await html2pdf().set(opt).from(area).save()}catch(e){alert('تعذر إنشاء ملف PDF: '+(e?.message||e))}
 }
+async function sunshineEdgeFunctionError(error,data){
+ if(data?.error)return String(data.error);
+ if(error?.context){
+  try{
+   const response=typeof error.context.clone==='function'?error.context.clone():error.context;
+   const body=await response.json();
+   return String(body?.message||body?.error||body?.details||JSON.stringify(body));
+  }catch(_){}
+ }
+ return String(error?.message||'خطأ غير معروف من خدمة Supabase');
+}
 async function createSalesRep(){
  if(role!=='admin'){alert('إضافة المندوبين متاحة للمدير فقط');return}
  const name=$('repName').value.trim(),phone=$('repPhone').value.trim(),address=$('repAddress').value.trim(),username=$('repUsername').value.trim().toLowerCase(),password=$('repPassword').value;
  if(!name||!/^[a-z0-9._-]{3,30}$/.test(username)||password.length<8){msg('repMsg','أدخل الاسم واسم مستخدم إنجليزي من 3 إلى 30 حرفًا وكلمة مرور 8 أحرف على الأقل.',false);return}
  msg('repMsg','جارٍ إنشاء حساب الدخول...',true);
- const created=await sb.functions.invoke('admin-create-employee',{body:{name,username,password}});
- if(created.error||created.data?.error){msg('repMsg','تعذر إنشاء حساب الدخول: '+(created.data?.error||created.error?.message||'خطأ غير معروف'),false);return}
+ let created;
+ try{created=await sb.functions.invoke('admin-create-employee',{body:{name,username,password}})}
+ catch(e){msg('repMsg','تعذر الاتصال بخدمة إنشاء الحساب: '+(e?.message||e),false);return}
+ if(created.error||created.data?.error){msg('repMsg','تعذر إنشاء حساب الدخول: '+await sunshineEdgeFunctionError(created.error,created.data),false);return}
  const users=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
  if(users.error||users.data?.error){msg('repMsg','تم إنشاء حساب الدخول، لكن تعذر ربطه بالمندوب. لا تنشئ الحساب مرة أخرى؛ راجع قائمة الموظفين واربط الحساب بعد إصلاح الخدمة.',false);return}
  const authUser=(users.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
@@ -2758,8 +2771,11 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   const name=$('empName').value.trim(),username=$('empUsername').value.trim().toLowerCase(),password=$('empPassword').value;
   if(!name||!/^[a-z0-9._-]{3,30}$/.test(username)||password.length<8){$('empMsg').textContent='أدخل الاسم، واسم مستخدم من 3 إلى 30 حرفًا إنجليزيًا، وكلمة مرور 8 أحرف على الأقل.';return}
   $('empMsg').textContent='جارٍ إنشاء الحساب...';$('empMsg').className='msg';
-  const {data,error}=await sb.functions.invoke('admin-create-employee',{body:{name,username,password}});
-  if(error||data?.error){$('empMsg').textContent='لم يتم إنشاء الحساب: '+(data?.error||error?.message||'خطأ غير معروف');$('empMsg').className='msg error';return}
+  let result;
+  try{result=await sb.functions.invoke('admin-create-employee',{body:{name,username,password}})}
+  catch(e){$('empMsg').textContent='تعذر الاتصال بخدمة إنشاء الحساب: '+(e?.message||e);$('empMsg').className='msg error';return}
+  const {data,error}=result;
+  if(error||data?.error){$('empMsg').textContent='لم يتم إنشاء الحساب: '+await sunshineEdgeFunctionError(error,data);$('empMsg').className='msg error';return}
   $('empMsg').textContent='تم إنشاء حساب الموظف بنجاح. اسم المستخدم: '+username;$('empMsg').className='msg ok';$('empName').value='';$('empUsername').value='';$('empPassword').value='';await sunshineLoadEmployees();
  };
  // Supplier edit uses the same form and validates the update before saving.

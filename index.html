@@ -603,19 +603,19 @@ function switchLogin(){
 }
 async function loadSalesReps(){
  if(!sb)return;
- const {data,error}=await sb.from('sales_reps').select('id,name,username,phone,address,user_id,is_active,warehouse_id').eq('is_active',true).order('name');
+ const {data,error}=await sb.from('sales_reps').select('id,name,username,phone,address,user_id,is_active,warehouse_id').order('name');
  if(error){salesRepsCache=[];const m=$('repMsg');if(m)m.textContent='تعذر تحميل المندوبين: '+error.message+' — نفّذ ملف SQL المرفق أولاً.';return}
  salesRepsCache=data||[];
  const {data:{user}}=await sb.auth.getUser();
  // تحديد حساب المندوب يكون بالمعرّف الآمن للمستخدم فقط؛
  // لا نستخدم اسم الدخول حتى لا يُحرم موظف الشركة من اعتماد التحصيل.
- currentSalesRep=salesRepsCache.find(r=>String(r.user_id)===String(user?.id))||null;
+ currentSalesRep=salesRepsCache.find(r=>String(r.user_id)===String(user?.id)&&r.is_active!==false)||null;
  refreshCustomerRepOptions();
  const itemCreationPanel=$('itemCreationPanel');if(itemCreationPanel)itemCreationPanel.classList.toggle('hidden',!!currentSalesRep);
- const options='<option value="">-- بدون مندوب --</option>'+salesRepsCache.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
+ const activeSalesReps=salesRepsCache.filter(r=>r.is_active!==false);const options='<option value="">-- بدون مندوب --</option>'+activeSalesReps.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
  const inv=$('invoiceSalesRep');if(inv){inv.innerHTML=options;if(currentSalesRep){inv.value=String(currentSalesRep.id);inv.disabled=true;inv.closest('div')?.classList.remove('hidden')}else{inv.disabled=role!=='admin';if(role!=='admin')inv.closest('div')?.classList.add('hidden')}}
- const st=$('repStatementSelect');if(st){const old=st.value;st.innerHTML='<option value="">اختر المندوب</option>'+salesRepsCache.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');if(old)st.value=old}
- const rr=$('repReceiptRep');if(rr){const old=rr.value;rr.innerHTML='<option value="">اختر المندوب</option>'+salesRepsCache.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');if(old)rr.value=old}const rc=$('repReceiptCustomer');if(rc){const old=rc.value;rc.innerHTML='<option value="">اختر العميل المسجل</option>'+customersCache.map(c=>`<option value="${c.id}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('');if(old)rc.value=old}if($('repReceiptDate')&&!$('repReceiptDate').value)$('repReceiptDate').value=new Date().toISOString().slice(0,10);
+ const st=$('repStatementSelect');if(st){const old=st.value;st.innerHTML='<option value="">اختر المندوب</option>'+salesRepsCache.map(r=>`<option value="${r.id}">${esc(r.name)}${r.is_active===false?' (موقوف)':''}</option>`).join('');if(old)st.value=old}
+ const rr=$('repReceiptRep');if(rr){const old=rr.value;rr.innerHTML='<option value="">اختر المندوب</option>'+activeSalesReps.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');if(old)rr.value=old}const rc=$('repReceiptCustomer');if(rc){const old=rc.value;rc.innerHTML='<option value="">اختر العميل المسجل</option>'+customersCache.map(c=>`<option value="${c.id}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('');if(old)rc.value=old}if($('repReceiptDate')&&!$('repReceiptDate').value)$('repReceiptDate').value=new Date().toISOString().slice(0,10);
  if(role==='admin')await renderSalesRepRows();
 }
 async function renderSalesRepRows(){
@@ -624,7 +624,7 @@ async function renderSalesRepRows(){
  const {data:tx,error}=await sb.from('sales_rep_transactions').select('sales_rep_id,debit,credit').order('id');
  if(error){host.innerHTML='<tr><td colspan="6">تعذر تحميل المديونيات: '+esc(error.message)+'</td></tr>';return}
  const sums=new Map();for(const t of tx||[]){const k=String(t.sales_rep_id);sums.set(k,(sums.get(k)||0)+Number(t.debit||0)-Number(t.credit||0));}
- host.innerHTML=salesRepsCache.map(r=>{const balance=Number(sums.get(String(r.id))||0);const paid=Math.abs(balance)<0.005;const blocked=balance>0.005?'لا يمكن مسح المندوب قبل سداد كامل المديونية':balance < -0.005?'لا يمكن المسح لوجود رصيد دائن غير مسوّى':'تأكيد إيقاف المندوب من القائمة مع الاحتفاظ بكافة الفواتير والتحصيلات السابقة';return `<tr><td>${esc(r.name)}</td><td>${esc(r.username||'')}</td><td>${esc(r.phone||'')}</td><td>${esc(r.warehouse_name||('سيارة '+r.name))}</td><td>${balance.toLocaleString('ar-EG')} ج.م</td><td><button type="button" class="secondary" onclick="document.getElementById('repStatementSelect').value='${r.id}';loadSalesRepStatement()">كشف الحساب</button> <button type="button" class="secondary" onclick="editSalesRep('${r.id}')">تعديل</button> <button type="button" style="background:${paid?'#b42318':'#94a3b8'}" title="${blocked}" ${paid?'':'disabled'} onclick="deactivateSalesRep('${r.id}')">مسح المندوب</button>${paid?'':'<div class="muted" style="font-size:11px;margin-top:4px">متاح بعد سداد المديونية بالكامل</div>'}</td></tr>`}).join('')||'<tr><td colspan="6">لا يوجد مندوبون مسجلون.</td></tr>';
+ host.innerHTML=salesRepsCache.map(r=>{const balance=Number(sums.get(String(r.id))||0);const paid=Math.abs(balance)<0.005;const blocked=balance>0.005?'لا يمكن مسح المندوب قبل سداد كامل المديونية':balance < -0.005?'لا يمكن المسح لوجود رصيد دائن غير مسوّى':'تأكيد إيقاف المندوب من القائمة مع الاحتفاظ بكافة الفواتير والتحصيلات السابقة';return `<tr><td>${esc(r.name)}${r.is_active===false?' <span style="color:#b42318;font-weight:700">(موقوف)</span>':''}</td><td>${esc(r.username||'')}</td><td>${esc(r.phone||'')}</td><td>${esc(r.warehouse_name||('سيارة '+r.name))}</td><td>${balance.toLocaleString('ar-EG')} ج.م</td><td><button type="button" class="secondary" onclick="document.getElementById('repStatementSelect').value='${r.id}';loadSalesRepStatement()">كشف الحساب</button> <button type="button" class="secondary" onclick="editSalesRep('${r.id}')">تعديل</button> <button type="button" style="background:${paid?'#b42318':'#94a3b8'}" title="${blocked}" ${paid?'':'disabled'} onclick="deactivateSalesRep('${r.id}')">مسح المندوب</button>${paid?'':'<div class="muted" style="font-size:11px;margin-top:4px">متاح بعد سداد المديونية بالكامل</div>'}</td></tr>`}).join('')||'<tr><td colspan="6">لا يوجد مندوبون مسجلون.</td></tr>';
 }
 let editingSalesRepId=null;
 function ensureSalesRepEditModal(){
@@ -724,7 +724,11 @@ async function createSalesRep(){
   // Reuse an Auth account left behind by a previous incomplete attempt.
   const listed=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
   if(listed.error||listed.data?.error)throw new Error('تعذر فحص الحسابات الموجودة: '+await sunshineEdgeFunctionError(listed.error,listed.data));
-  let authUser=(listed.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
+  const findAuthUser=(payload)=>((payload?.employees)||[]).find(x=>{
+   const candidates=[x.username,x.email?.split('@')[0],x.user_metadata?.username,x.raw_user_meta_data?.username];
+   return candidates.some(v=>String(v||'').toLowerCase()===username);
+ });
+  let authUser=findAuthUser(listed.data);
 
   if(!authUser){
    if(password.length<8){msg('repMsg','الحساب غير موجود بعد. أدخل كلمة مرور لا تقل عن 8 أحرف لإنشائه.',false);return}
@@ -734,18 +738,19 @@ async function createSalesRep(){
     // If Auth reports an existing email, refresh the account list and reuse it if available.
     if(/already been registered|already registered|already exists|موجود بالفعل|مسجل بالفعل/i.test(reason)){
      const retry=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
-     if(!retry.error&&!retry.data?.error)authUser=(retry.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
+     if(!retry.error&&!retry.data?.error)authUser=findAuthUser(retry.data);
     }
     if(!authUser){msg('repMsg','حساب الدخول بهذا الاسم موجود بالفعل، لكن خدمة إدارة الحسابات لم تُظهره لربطه. لم يتم إنشاء حساب مكرر. راجع قائمة حسابات الموظفين أو أرسل تفاصيل admin-manage-employees.',false);return}
    }
    if(!authUser){
     const refreshed=await sb.functions.invoke('admin-manage-employees',{body:{action:'list'}});
     if(refreshed.error||refreshed.data?.error)throw new Error('تم إنشاء حساب الدخول، لكن تعذر قراءة الحساب لربطه: '+await sunshineEdgeFunctionError(refreshed.error,refreshed.data));
-    authUser=(refreshed.data?.employees||[]).find(x=>String(x.username||'').toLowerCase()===username);
+    authUser=findAuthUser(refreshed.data);
    }
   }
-  if(!authUser?.user_id){msg('repMsg','تم العثور على اسم المستخدم لكن لم يظهر معرف الحساب user_id. لم يتم إنشاء سجل مندوب غير مرتبط.',false);return}
-  const rep=await sb.from('sales_reps').insert({name,username,phone:phone||null,address:address||null,user_id:authUser.user_id,is_active:true});
+  const authUserId=authUser?.user_id||authUser?.id;
+  if(!authUserId){msg('repMsg','تم العثور على اسم المستخدم لكن خدمة الحسابات لم تُرجع معرف الحساب. لم يتم إنشاء سجل مندوب غير مرتبط.',false);return}
+  const rep=await sb.from('sales_reps').insert({name,username,phone:phone||null,address:address||null,user_id:authUserId,is_active:true});
   if(rep.error)throw new Error('حساب الدخول موجود، لكن تعذر ربطه بملف المندوب: '+rep.error.message);
   ['repName','repPhone','repAddress','repUsername','repPassword'].forEach(id=>$(id).value='');
   msg('repMsg','تم ربط حساب الدخول الموجود بالمندوب بنجاح دون إنشاء حساب مكرر.',true);

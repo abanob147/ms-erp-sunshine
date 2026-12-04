@@ -1475,7 +1475,8 @@ async function loadSalesArchive(){
   $('archiveRows').innerHTML='<tr><td colspan="9">جارٍ تحميل الأرشيف...</td></tr>';
   let query=sb.from('sales').select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency,created_by,sales_rep_id').order('invoice_date',{ascending:false}).limit(300);
   // واجهة المندوب تعرض فواتيره فقط، وليس أرشيف الشركة بالكامل.
-  if(currentSalesRep) query=query.eq('sales_rep_id',currentSalesRep.id);
+  // الموظف والمدير يشاهدان أرشيف الشركة بالكامل؛ التقييد بمندوب الحساب يطبق على حساب المندوب فقط.
+  if(currentSalesRep && role!=='admin' && role!=='employee') query=query.eq('sales_rep_id',currentSalesRep.id);
   const {data,error}=await query;
   if(error){$('archiveRows').innerHTML='<tr><td colspan="9">تعذر تحميل الأرشيف: '+esc(error.message)+'</td></tr>';return}
   const rows=data||[];
@@ -1483,20 +1484,17 @@ async function loadSalesArchive(){
   const creatorIds=[...new Set(rows.map(x=>x.created_by).filter(Boolean).map(String))];
   const creatorNames=new Map();
   if(creatorIds.length){
-    const [repResult,roleResult,profileResult,employeeResult]=await Promise.all([
-      sb.from('sales_reps').select('user_id,name,username').in('user_id',creatorIds),
-      sb.from('user_roles').select('user_id,role,username').in('user_id',creatorIds),
-      sb.from('hr_employee_profiles').select('user_id,employee_name').in('user_id',creatorIds),
-      role==='admin'?sb.rpc('hr_admin_employee_list'):Promise.resolve({data:[],error:null})
-    ]);
-    // Resolve employee names through the login-account link in HR, including older employee records.
-    (employeeResult?.data||[]).forEach(u=>{
-      const uid=u.linked_user_id||u.user_id;
-      if(uid&&u.employee_name)creatorNames.set(String(uid),'موظف: '+u.employee_name);
-    });
-    (repResult.data||[]).forEach(u=>creatorNames.set(String(u.user_id),'مندوب: '+(u.name||u.username||'بدون اسم')));
-    (profileResult.data||[]).forEach(u=>{if(!creatorNames.has(String(u.user_id))&&u.employee_name)creatorNames.set(String(u.user_id),'موظف: '+u.employee_name)});
-    (roleResult.data||[]).forEach(u=>{if(!creatorNames.has(String(u.user_id)))creatorNames.set(String(u.user_id),(u.role==='admin'?'المدير':u.role==='employee'?'موظف':'مستخدم')+(u.username?' - '+u.username:''))});
+    if(role==='admin'||role==='employee'){
+      // HR profile table is intentionally not readable directly by employees.
+      // This narrowly-scoped SECURITY DEFINER RPC returns only names for invoice creator IDs.
+      const {data:nameRows,error:nameError}=await sb.rpc('sunshine_invoice_creator_names',{p_user_ids:creatorIds});
+      if(!nameError)(nameRows||[]).forEach(u=>{if(u.user_id&&u.display_name)creatorNames.set(String(u.user_id),u.display_name)});
+    }else{
+      // Sales representatives can resolve their own name from their self-readable rep record.
+      (salesRepsCache||[]).filter(u=>creatorIds.includes(String(u.user_id))).forEach(u=>{
+        creatorNames.set(String(u.user_id),'مندوب: '+(u.name||u.username||'بدون اسم'));
+      });
+    }
   }
   $('archiveRows').innerHTML=rows.map(x=>{
     const id=String(x.id).replace(/'/g,'');

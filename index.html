@@ -1472,11 +1472,17 @@ async function loadSalesArchive(){
   const creatorIds=[...new Set(rows.map(x=>x.created_by).filter(Boolean).map(String))];
   const creatorNames=new Map();
   if(creatorIds.length){
-    const [repResult,roleResult,profileResult]=await Promise.all([
+    const [repResult,roleResult,profileResult,employeeResult]=await Promise.all([
       sb.from('sales_reps').select('user_id,name,username').in('user_id',creatorIds),
       sb.from('user_roles').select('user_id,role,username').in('user_id',creatorIds),
-      sb.from('hr_employee_profiles').select('user_id,employee_name').in('user_id',creatorIds)
+      sb.from('hr_employee_profiles').select('user_id,employee_name').in('user_id',creatorIds),
+      role==='admin'?sb.rpc('hr_admin_employee_list'):Promise.resolve({data:[],error:null})
     ]);
+    // Resolve employee names through the login-account link in HR, including older employee records.
+    (employeeResult?.data||[]).forEach(u=>{
+      const uid=u.linked_user_id||u.user_id;
+      if(uid&&u.employee_name)creatorNames.set(String(uid),'موظف: '+u.employee_name);
+    });
     (repResult.data||[]).forEach(u=>creatorNames.set(String(u.user_id),'مندوب: '+(u.name||u.username||'بدون اسم')));
     (profileResult.data||[]).forEach(u=>{if(!creatorNames.has(String(u.user_id))&&u.employee_name)creatorNames.set(String(u.user_id),'موظف: '+u.employee_name)});
     (roleResult.data||[]).forEach(u=>{if(!creatorNames.has(String(u.user_id)))creatorNames.set(String(u.user_id),(u.role==='admin'?'المدير':u.role==='employee'?'موظف':'مستخدم')+(u.username?' - '+u.username:''))});

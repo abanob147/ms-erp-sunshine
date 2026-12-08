@@ -4594,8 +4594,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   stopRecognition();window.speechSynthesis.cancel();
   const utterance=new SpeechSynthesisUtterance(String(text));utterance.lang='ar-EG';utterance.rate=0.94;utterance.pitch=1;
   const voices=window.speechSynthesis.getVoices();
-  const arabic=voices.find(v=>/^ar(-|_)/i.test(v.lang)&&(/EG|SA|ar/i.test(v.lang+' '+v.name)))||voices.find(v=>/^ar/i.test(v.lang));
-  if(arabic)utterance.voice=arabic;
+  // Prefer an Egyptian Arabic voice; otherwise use any installed Arabic voice.
+  const arabic=voices.find(v=>/^ar[-_]eg$/i.test(v.lang))
+    ||voices.find(v=>/^ar[-_]eg/i.test(v.lang+' '+v.name))
+    ||voices.find(v=>/^ar([-_]|$)/i.test(v.lang));
+  if(arabic){utterance.voice=arabic;utterance.lang=arabic.lang||'ar-EG';}
+  else {utterance.lang='ar-EG';}
   isSpeaking=true;setStatus('🔊 Sunshine AI بيرد عليك...');
   utterance.onend=()=>{isSpeaking=false;if(voiceMode){setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();}};
   utterance.onerror=()=>{isSpeaking=false;if(voiceMode){setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();}};

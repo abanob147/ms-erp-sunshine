@@ -4563,14 +4563,19 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 #sunshineAiInput::placeholder{color:#c4c0e4}#sunshineAiInput:focus{border-color:#61d9ff;box-shadow:0 0 0 2px rgba(97,217,255,.12)}
 #sunshineAiSend{background:linear-gradient(135deg,#8b52f6,#d33d9b);color:#fff;padding:0 17px;border-radius:13px;min-width:68px;box-shadow:0 5px 18px rgba(131,65,225,.28)}
 #sunshineAiSend:disabled{opacity:.55;cursor:wait}
+#sunshineAiVoice{background:linear-gradient(135deg,#087f8c,#13a88f);color:#fff;padding:0 12px;border-radius:13px;min-width:48px;font-size:18px}
+#sunshineAiVoice.active{background:linear-gradient(135deg,#b42348,#e34b68);box-shadow:0 0 0 3px rgba(227,75,104,.18)}
+#sunshineAiVoiceStatus{font-size:11px;color:#c9c5ff;padding:0 13px 8px;min-height:20px}
 @media(max-width:520px){#sunshineAiFab{right:14px;bottom:14px;width:60px;height:60px}#sunshineAiPanel{right:8px;bottom:82px;width:calc(100vw - 16px);height:min(74vh,590px)}}
 </style>
 <button id="sunshineAiFab" type="button" aria-label="فتح مساعد صن شاين الذكي" title="Sunshine AI - المساعد الذكي" onclick="sunshineAiToggle(true)"></button>
 <section id="sunshineAiPanel" class="hidden" aria-label="مساعد صن شاين الذكي">
   <header id="sunshineAiHead"><div><strong>Sunshine AI</strong><small>المساعد الذكي لنظام Sunshine ERP</small></div><button id="sunshineAiClose" type="button" aria-label="إغلاق" onclick="sunshineAiToggle(false)">×</button></header>
   <div id="sunshineAiMessages" aria-live="polite"><div class="sunshine-ai-bubble sunshine-ai-bot">أهلاً بك 👋 أنا Sunshine AI، مساعدك الذكي داخل نظام صن شاين. كيف أقدر أساعدك اليوم؟</div></div>
+  <div id="sunshineAiVoiceStatus" aria-live="polite">اضغط الميكروفون لبدء المحادثة الصوتية باللهجة المصرية</div>
   <div id="sunshineAiComposer">
-    <textarea id="sunshineAiInput" rows="1" maxlength="2000" placeholder="اكتب سؤالك هنا..." aria-label="رسالتك إلى مساعد صن شاين" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sunshineAiSend();}"></textarea>
+    <button id="sunshineAiVoice" type="button" title="بدء أو إيقاف المحادثة الصوتية" aria-label="بدء المحادثة الصوتية" onclick="sunshineAiToggleVoice()">🎙️</button>
+    <textarea id="sunshineAiInput" rows="1" maxlength="2000" placeholder="اكتب سؤالك هنا... أو استخدم الميكروفون" aria-label="رسالتك إلى مساعد صن شاين" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sunshineAiSend();}"></textarea>
     <button id="sunshineAiSend" type="button" onclick="sunshineAiSend()">إرسال</button>
   </div>
 </section>
@@ -4578,22 +4583,75 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 (function(){
  const panel=()=>document.getElementById('sunshineAiPanel');
  const messages=()=>document.getElementById('sunshineAiMessages');
+ const status=()=>document.getElementById('sunshineAiVoiceStatus');
+ const voiceButton=()=>document.getElementById('sunshineAiVoice');
+ let recognition=null,voiceMode=false,isSpeaking=false,isThinking=false,restartTimer=null;
+ function setStatus(t){if(status())status().textContent=t;}
  function addBubble(text,kind){const el=document.createElement('div');el.className='sunshine-ai-bubble '+kind;el.textContent=String(text??'');messages().appendChild(el);messages().scrollTop=messages().scrollHeight;return el;}
- window.sunshineAiToggle=function(force){const p=panel();if(!p)return;const open=typeof force==='boolean'?force:p.classList.contains('hidden');p.classList.toggle('hidden',!open);if(open)document.getElementById('sunshineAiInput')?.focus();};
- window.sunshineAiSend=async function(){
+ function stopRecognition(){try{recognition?.stop();}catch(_){} }
+ function speakArabic(text){
+  if(!voiceMode||!('speechSynthesis' in window)||!text)return;
+  stopRecognition();window.speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(String(text));utterance.lang='ar-EG';utterance.rate=0.94;utterance.pitch=1;
+  const voices=window.speechSynthesis.getVoices();
+  const arabic=voices.find(v=>/^ar(-|_)/i.test(v.lang)&&(/EG|SA|ar/i.test(v.lang+' '+v.name)))||voices.find(v=>/^ar/i.test(v.lang));
+  if(arabic)utterance.voice=arabic;
+  isSpeaking=true;setStatus('🔊 Sunshine AI بيرد عليك...');
+  utterance.onend=()=>{isSpeaking=false;if(voiceMode){setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();}};
+  utterance.onerror=()=>{isSpeaking=false;if(voiceMode){setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();}};
+  window.speechSynthesis.speak(utterance);
+ }
+ function scheduleRecognition(){
+  if(!voiceMode||isSpeaking||isThinking||!recognition)return;
+  clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if(voiceMode&&!isSpeaking){try{recognition.start();}catch(_){}}},450);
+ }
+ function initRecognition(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){addBubble('المتصفح الحالي لا يدعم التعرف على الصوت. افتح Sunshine ERP من Google Chrome على اتصال آمن (HTTPS)، أو استخدم الكتابة.','sunshine-ai-error');return false;}
+  recognition=new SR();recognition.lang='ar-EG';recognition.continuous=true;recognition.interimResults=false;recognition.maxAlternatives=1;
+  recognition.onstart=()=>setStatus('🎙️ سامعك... اتكلم بالمصري');
+  recognition.onresult=(event)=>{
+   let phrase='';for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)phrase+=event.results[i][0].transcript;}
+   phrase=phrase.trim();if(phrase&&voiceMode&&!isSpeaking&&!isThinking){stopRecognition();const input=document.getElementById('sunshineAiInput');input.value=phrase;window.sunshineAiSend(true);}
+  };
+  recognition.onerror=(event)=>{
+   if(event.error==='not-allowed'||event.error==='service-not-allowed'){setStatus('اسمح للمتصفح باستخدام الميكروفون من إعدادات الموقع.');window.sunshineAiToggleVoice(false);}
+   else if(event.error!=='no-speech'&&event.error!=='aborted')setStatus('حصلت مشكلة في الميكروفون. جرّب مرة أخرى.');
+  };
+  recognition.onend=()=>{if(voiceMode&&!isSpeaking)scheduleRecognition();};
+  return true;
+ }
+ window.sunshineAiToggle=function(force){const p=panel();if(!p)return;const open=typeof force==='boolean'?force:p.classList.contains('hidden');p.classList.toggle('hidden',!open);if(open&&!voiceMode)document.getElementById('sunshineAiInput')?.focus();if(!open&&voiceMode)window.sunshineAiToggleVoice(false);};
+ window.sunshineAiToggleVoice=function(force){
+  const enable=typeof force==='boolean'?force:!voiceMode;
+  if(enable===voiceMode)return;
+  if(enable){
+   if(!window.isSecureContext){addBubble('لتشغيل الميكروفون يجب فتح البرنامج من رابط HTTPS آمن.','sunshine-ai-error');return;}
+   if(!recognition&&!initRecognition())return;
+   voiceMode=true;voiceButton()?.classList.add('active');if(voiceButton())voiceButton().textContent='⏹️';
+   setStatus('جارٍ تشغيل الميكروفون... اسمح بالوصول إذا طلب المتصفح ذلك.');
+   try{recognition.start();}catch(_){setStatus('الميكروفون يعمل بالفعل أو يحتاج إعادة المحاولة.');}
+  }else{
+   voiceMode=false;clearTimeout(restartTimer);stopRecognition();if('speechSynthesis'in window)window.speechSynthesis.cancel();isSpeaking=false;
+   voiceButton()?.classList.remove('active');if(voiceButton())voiceButton().textContent='🎙️';setStatus('تم إيقاف المحادثة الصوتية. يمكنك الكتابة أو تشغيلها مرة أخرى.');
+  }
+ };
+ window.sunshineAiSend=async function(fromVoice){
   const input=document.getElementById('sunshineAiInput'),button=document.getElementById('sunshineAiSend');
   const message=String(input?.value||'').trim();if(!message)return;
   if(!window.sb||typeof window.sb.functions?.invoke!=='function'){addBubble('النظام غير متصل بقاعدة البيانات. سجّل الدخول أولاً ثم حاول مرة أخرى.','sunshine-ai-error');return;}
   input.value='';addBubble(message,'sunshine-ai-user');
   const waiting=addBubble('جارٍ التفكير...','sunshine-ai-bot');button.disabled=true;
+  if(fromVoice){isThinking=true;setStatus('لحظة، بفكر في سؤالك...');}
   try{
    const {data,error}=await window.sb.functions.invoke('sunshine-ai',{body:{message}});
    waiting.remove();
-   if(error){let detail=error.message||'تعذر الاتصال بالمساعد.';if(error.context?.json){try{const body=await error.context.json();detail=body.message||body.error||detail;}catch(_){}}addBubble('تعذر الحصول على الرد: '+detail,'sunshine-ai-error');return;}
+   if(error){let detail=error.message||'تعذر الاتصال بالمساعد.';if(error.context?.json){try{const body=await error.context.json();detail=body.message||body.error||detail;}catch(_){}}addBubble('تعذر الحصول على الرد: '+detail,'sunshine-ai-error');if(voiceMode)setStatus('تعذر الحصول على الرد. اتكلم بسؤالك مرة أخرى.');return;}
    const answer=typeof data==='string'?data:(data?.reply??data?.answer??data?.text??data?.response??data?.message);
-   addBubble(answer?String(answer):'وصل رد من الخدمة لكن تنسيقه غير متوقع. راجع استجابة Edge Function المسماة sunshine-ai.','sunshine-ai-bot');
-  }catch(err){waiting.remove();addBubble('حدث خطأ أثناء الاتصال. تأكد من اتصال الإنترنت وأن جلسة الدخول ما زالت سارية.','sunshine-ai-error');}
-  finally{button.disabled=false;input.focus();}
+   const finalAnswer=answer?String(answer):'وصل رد من الخدمة لكن تنسيقه غير متوقع. راجع استجابة Edge Function المسماة sunshine-ai.';
+   addBubble(finalAnswer,'sunshine-ai-bot');if(voiceMode&&answer)speakArabic(finalAnswer);
+  }catch(err){waiting.remove();addBubble('حدث خطأ أثناء الاتصال. تأكد من اتصال الإنترنت وأن جلسة الدخول ما زالت سارية.','sunshine-ai-error');if(voiceMode)setStatus('حصل خطأ في الاتصال. حاول مرة أخرى.');}
+  finally{button.disabled=false;if(fromVoice)isThinking=false;if(!voiceMode)input.focus();else if(!isSpeaking)scheduleRecognition();}
  };
  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel()?.classList.contains('hidden'))window.sunshineAiToggle(false);});
 })();

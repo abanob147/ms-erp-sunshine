@@ -4600,45 +4600,58 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   try{synth.cancel();}catch(_){}
   try{synth.resume();}catch(_){}
   isSpeaking=true;
-  setStatus('🔊 بجهز الرد الصوتي...');
-  const voiceFallbackTimer=setTimeout(()=>{if(voiceMode&&isSpeaking&&synth.speaking===false&&synth.pending===false){setStatus('لو مش سامع صوت، ارفع صوت الجهاز وتأكد من اختيار مخرج الصوت الصحيح.');}},2500);
-
-  // Split long answers into short utterances; Chrome/Windows can silently stop on long queues.
-  const chunks=[];
-  let rest=clean;
-  while(rest.length>220){
-   let cut=Math.max(rest.lastIndexOf('۔',220),rest.lastIndexOf('.',220),rest.lastIndexOf('؟',220),rest.lastIndexOf('،',220),rest.lastIndexOf(' ',220));
-   if(cut<90)cut=220;
-   chunks.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim();
-  }
-  if(rest)chunks.push(rest);
-
-  let index=0;
-  const voices=synth.getVoices()||[];
-  const arabic=voices.find(v=>/^ar[-_]eg$/i.test(v.lang))
-    ||voices.find(v=>/^ar([-_]|$)/i.test(v.lang))
-    ||null;
-  const speakNext=()=>{
-   if(!voiceMode){isSpeaking=false;return;}
-   if(index>=chunks.length){
-    clearTimeout(voiceFallbackTimer);isSpeaking=false;setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();return;
-   }
-   const utterance=new SpeechSynthesisUtterance(chunks[index++]);
-   utterance.lang=arabic?.lang||'ar-EG';utterance.rate=0.88;utterance.pitch=1.02;utterance.volume=1;
-   if(arabic)utterance.voice=arabic;
-   utterance.onstart=()=>setStatus('🔊 Sunshine AI بيرد عليك...');
-   utterance.onend=()=>{if(voiceMode){setTimeout(speakNext,120);}else{isSpeaking=false;}};
-   utterance.onerror=(event)=>{
-    clearTimeout(voiceFallbackTimer);isSpeaking=false;
-    const reason=event?.error||'unknown';
-    setStatus('الصوت لم يعمل: '+reason+'. راجع صوت Windows ومستوى الصوت، ثم اضغط الميكروفون مرة أخرى.');
-    if(voiceMode)scheduleRecognition();
-   };
-   try{synth.speak(utterance);}
-   catch(err){isSpeaking=false;setStatus('تعذر تشغيل الصوت في المتصفح.');}
+  setStatus('🔊 جاري تجهيز الرد الصوتي...');
+  let finished=false, watchdog=null;
+  const finish=(message)=>{
+   if(finished)return; finished=true; clearTimeout(watchdog); isSpeaking=false;
+   if(message)setStatus(message);
+   if(voiceMode)scheduleRecognition();
   };
-  // Give Chrome a moment after cancel(); then resume and start the first utterance.
-  setTimeout(()=>{if(!voiceMode){isSpeaking=false;return;}try{synth.resume();}catch(_){}speakNext();},180);
+  // Chrome may load installed voices asynchronously; wait briefly before selecting Arabic.
+  const getVoice=()=> {
+   const list=synth.getVoices()||[];
+   return list.find(v=>/^ar[-_]eg$/i.test(v.lang))
+    ||list.find(v=>/^ar([-_]|$)/i.test(v.lang))
+    ||null;
+  };
+  const speak=()=>{
+   if(!voiceMode){finish();return;}
+   const voice=getVoice();
+   const utterance=new SpeechSynthesisUtterance(clean);
+   utterance.lang=voice?.lang||'ar-EG';
+   utterance.rate=0.9; utterance.pitch=1; utterance.volume=1;
+   if(voice)utterance.voice=voice;
+   utterance.onstart=()=>{
+    clearTimeout(watchdog);
+    setStatus(voice?'🔊 Sunshine AI بيرد عليك بالصوت العربي...':'🔊 Sunshine AI بيرد عليك. لا يوجد صوت عربي مثبت؛ يستخدم الصوت الافتراضي...');
+    watchdog=setTimeout(()=>{
+     if(!finished && !synth.speaking && !synth.pending){
+      try{synth.cancel();}catch(_){}
+      finish('المتصفح لم يُخرج الصوت. تأكد من مخرج الصوت وثبّت صوتاً عربياً في Windows.');
+     }
+    }, Math.max(12000, clean.length*100));
+   };
+   utterance.onend=()=>finish('🎙️ سامعك... اتكلم بالمصري');
+   utterance.onerror=(event)=>{
+    const err=event?.error||'unknown';
+    finish('تعذر إخراج الصوت ('+err+'). راجع صوت Windows أو ثبّت حزمة صوت عربية.');
+   };
+   try{
+    synth.speak(utterance);
+    // Some Chromium builds need resume after cancel().
+    setTimeout(()=>{try{if(voiceMode)synth.resume();}catch(_){}},250);
+    watchdog=setTimeout(()=>{
+     if(!finished && !synth.speaking && !synth.pending){
+      finish('لم يبدأ المتصفح تشغيل الصوت. غالباً لا يوجد صوت نطق مثبت أو أن مخرج الصوت غير متاح.');
+     }
+    },5000);
+   }catch(err){finish('حدث خطأ عند تشغيل الصوت في المتصفح.');}
+  };
+  // Wait for voiceschanged or a short timeout; never block the spoken reply.
+  let done=false;
+  const ready=()=>{if(done)return;done=true;synth.removeEventListener?.('voiceschanged',ready);speak();};
+  synth.addEventListener?.('voiceschanged',ready,{once:true});
+  setTimeout(ready,900);
  }
  function scheduleRecognition(){
   if(!voiceMode||isSpeaking||isThinking||!recognition)return;

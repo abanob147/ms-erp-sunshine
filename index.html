@@ -4590,20 +4590,55 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
  function addBubble(text,kind){const el=document.createElement('div');el.className='sunshine-ai-bubble '+kind;el.textContent=String(text??'');messages().appendChild(el);messages().scrollTop=messages().scrollHeight;return el;}
  function stopRecognition(){try{recognition?.stop();}catch(_){} }
  function speakArabic(text){
-  if(!voiceMode||!('speechSynthesis' in window)||!text)return;
-  stopRecognition();window.speechSynthesis.cancel();
-  const utterance=new SpeechSynthesisUtterance(String(text));utterance.lang='ar-EG';utterance.rate=0.94;utterance.pitch=1;
-  const voices=window.speechSynthesis.getVoices();
-  // Prefer an Egyptian Arabic voice; otherwise use any installed Arabic voice.
+  const clean=String(text??'').replace(/```[\s\S]*?```/g,'').replace(/[*#_`]/g,' ').replace(/\s+/g,' ').trim();
+  if(!voiceMode||!clean)return;
+  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){
+   setStatus('المتصفح لا يدعم إخراج الصوت. افتح البرنامج من Chrome أو Edge محدّث.');return;
+  }
+  stopRecognition();
+  const synth=window.speechSynthesis;
+  try{synth.cancel();}catch(_){}
+  try{synth.resume();}catch(_){}
+  isSpeaking=true;
+  setStatus('🔊 بجهز الرد الصوتي...');
+  const voiceFallbackTimer=setTimeout(()=>{if(voiceMode&&isSpeaking&&synth.speaking===false&&synth.pending===false){setStatus('لو مش سامع صوت، ارفع صوت الجهاز وتأكد من اختيار مخرج الصوت الصحيح.');}},2500);
+
+  // Split long answers into short utterances; Chrome/Windows can silently stop on long queues.
+  const chunks=[];
+  let rest=clean;
+  while(rest.length>220){
+   let cut=Math.max(rest.lastIndexOf('۔',220),rest.lastIndexOf('.',220),rest.lastIndexOf('؟',220),rest.lastIndexOf('،',220),rest.lastIndexOf(' ',220));
+   if(cut<90)cut=220;
+   chunks.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim();
+  }
+  if(rest)chunks.push(rest);
+
+  let index=0;
+  const voices=synth.getVoices()||[];
   const arabic=voices.find(v=>/^ar[-_]eg$/i.test(v.lang))
-    ||voices.find(v=>/^ar[-_]eg/i.test(v.lang+' '+v.name))
-    ||voices.find(v=>/^ar([-_]|$)/i.test(v.lang));
-  if(arabic){utterance.voice=arabic;utterance.lang=arabic.lang||'ar-EG';}
-  else {utterance.lang='ar-EG';}
-  isSpeaking=true;setStatus('🔊 Sunshine AI بيرد عليك...');
-  utterance.onend=()=>{isSpeaking=false;if(voiceMode){setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();}};
-  utterance.onerror=()=>{isSpeaking=false;if(voiceMode){setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();}};
-  window.speechSynthesis.speak(utterance);
+    ||voices.find(v=>/^ar([-_]|$)/i.test(v.lang))
+    ||null;
+  const speakNext=()=>{
+   if(!voiceMode){isSpeaking=false;return;}
+   if(index>=chunks.length){
+    clearTimeout(voiceFallbackTimer);isSpeaking=false;setStatus('🎙️ سامعك... اتكلم');scheduleRecognition();return;
+   }
+   const utterance=new SpeechSynthesisUtterance(chunks[index++]);
+   utterance.lang=arabic?.lang||'ar-EG';utterance.rate=0.88;utterance.pitch=1.02;utterance.volume=1;
+   if(arabic)utterance.voice=arabic;
+   utterance.onstart=()=>setStatus('🔊 Sunshine AI بيرد عليك...');
+   utterance.onend=()=>{if(voiceMode){setTimeout(speakNext,120);}else{isSpeaking=false;}};
+   utterance.onerror=(event)=>{
+    clearTimeout(voiceFallbackTimer);isSpeaking=false;
+    const reason=event?.error||'unknown';
+    setStatus('الصوت لم يعمل: '+reason+'. راجع صوت Windows ومستوى الصوت، ثم اضغط الميكروفون مرة أخرى.');
+    if(voiceMode)scheduleRecognition();
+   };
+   try{synth.speak(utterance);}
+   catch(err){isSpeaking=false;setStatus('تعذر تشغيل الصوت في المتصفح.');}
+  };
+  // Give Chrome a moment after cancel(); then resume and start the first utterance.
+  setTimeout(()=>{if(!voiceMode){isSpeaking=false;return;}try{synth.resume();}catch(_){}speakNext();},180);
  }
  function scheduleRecognition(){
   if(!voiceMode||isSpeaking||isThinking||!recognition)return;
@@ -4633,8 +4668,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
    if(!window.isSecureContext){addBubble('لتشغيل الميكروفون يجب فتح البرنامج من رابط HTTPS آمن.','sunshine-ai-error');return;}
    if(!recognition&&!initRecognition())return;
    voiceMode=true;voiceButton()?.classList.add('active');if(voiceButton())voiceButton().textContent='⏹️';
-   setStatus('جارٍ تشغيل الميكروفون... اسمح بالوصول إذا طلب المتصفح ذلك.');
-   try{recognition.start();}catch(_){setStatus('الميكروفون يعمل بالفعل أو يحتاج إعادة المحاولة.');}
+   setStatus('جارٍ تشغيل الصوت والميكروفون...');
+   // تشغيل جملة قصيرة فور ضغطة المستخدم لفتح صلاحية إخراج الصوت في المتصفح.
+   if('speechSynthesis' in window){speakArabic('تمام، أنا سامعك. اتفضل اتكلم.');}
+   else {setStatus('المتصفح لا يدعم الرد الصوتي. استخدم Google Chrome أو Microsoft Edge.');try{recognition.start();}catch(_){}}
   }else{
    voiceMode=false;clearTimeout(restartTimer);stopRecognition();if('speechSynthesis'in window)window.speechSynthesis.cancel();isSpeaking=false;
    voiceButton()?.classList.remove('active');if(voiceButton())voiceButton().textContent='🎙️';setStatus('تم إيقاف المحادثة الصوتية. يمكنك الكتابة أو تشغيلها مرة أخرى.');
@@ -4653,7 +4690,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
    if(error){let detail=error.message||'تعذر الاتصال بالمساعد.';if(error.context?.json){try{const body=await error.context.json();detail=body.message||body.error||detail;}catch(_){}}addBubble('تعذر الحصول على الرد: '+detail,'sunshine-ai-error');if(voiceMode)setStatus('تعذر الحصول على الرد. اتكلم بسؤالك مرة أخرى.');return;}
    const answer=typeof data==='string'?data:(data?.reply??data?.answer??data?.text??data?.response??data?.message);
    const finalAnswer=answer?String(answer):'وصل رد من الخدمة لكن تنسيقه غير متوقع. راجع استجابة Edge Function المسماة sunshine-ai.';
-   addBubble(finalAnswer,'sunshine-ai-bot');if(voiceMode&&answer)speakArabic(finalAnswer);
+   addBubble(finalAnswer,'sunshine-ai-bot');if(fromVoice)isThinking=false;if(voiceMode&&answer)speakArabic(finalAnswer);
   }catch(err){waiting.remove();addBubble('حدث خطأ أثناء الاتصال. تأكد من اتصال الإنترنت وأن جلسة الدخول ما زالت سارية.','sunshine-ai-error');if(voiceMode)setStatus('حصل خطأ في الاتصال. حاول مرة أخرى.');}
   finally{button.disabled=false;if(fromVoice)isThinking=false;if(!voiceMode)input.focus();else if(!isSpeaking)scheduleRecognition();}
  };

@@ -1671,10 +1671,96 @@ async function loadSalesArchive(){
     const id=String(x.id).replace(/'/g,'');
     const createdBy=x.created_by?creatorNames.get(String(x.created_by))||'مستخدم مسجل (تعذر جلب الاسم)':'غير مسجل في الفاتورة';
     const editBtn=role==='admin'?` <button type="button" onclick="editSaleInvoice('${id}')">تعديل الفاتورة</button> <button type="button" style="background:#a11" onclick="deleteArchivedSale('${id}')">مسح الفاتورة</button>`:'';
-    return `<tr><td>${esc(x.invoice_number)}</td><td>${esc(customerNames.get(String(x.customer_id))||'غير محدد')}</td><td>${esc(x.invoice_date)}</td><td>${Number(x.total_amount||0).toLocaleString()}</td><td>${Number(x.paid_amount||0).toLocaleString()}</td><td>${Number(x.remaining_amount||0).toLocaleString()}</td><td>${esc(x.currency)}</td><td>${esc(createdBy)}</td><td><button type="button" class="secondary" onclick="showSaleDetails('${id}')">عرض</button> <button type="button" onclick="printArchivedSale('${id}')">PDF</button> <button type="button" style="background:#168b55" onclick="sendArchivedSaleImageToPhone('${id}')">إرسال صورة للعميل</button> <button type="button" style="background:#0b7285" onclick="sendArchivedSalePdfToPhone('${id}')">إرسال PDF للعميل</button> <button type="button" style="background:#075e54" onclick="sendArchivedSalePdfToCompanyGroup('${id}')">إرسال PDF للجروب</button>${editBtn}</td></tr>`
+    return `<tr><td>${esc(x.invoice_number)}</td><td>${esc(customerNames.get(String(x.customer_id))||'غير محدد')}</td><td>${esc(x.invoice_date)}</td><td>${Number(x.total_amount||0).toLocaleString()}</td><td>${Number(x.paid_amount||0).toLocaleString()}</td><td>${Number(x.remaining_amount||0).toLocaleString()}</td><td>${esc(x.currency)}</td><td>${esc(createdBy)}</td><td><button type="button" class="secondary" onclick="showSaleDetails('${id}')">عرض</button> <button type="button" onclick="printArchivedSale('${id}')">PDF</button> ${currentSalesRep?`<button type="button" style="background:#0b7285" onclick="printRepThermalInvoice('${id}')">طباعة حرارية 80 مم</button>`:''} <button type="button" style="background:#168b55" onclick="sendArchivedSaleImageToPhone('${id}')">إرسال صورة للعميل</button> <button type="button" style="background:#0b7285" onclick="sendArchivedSalePdfToPhone('${id}')">إرسال PDF للعميل</button> <button type="button" style="background:#075e54" onclick="sendArchivedSalePdfToCompanyGroup('${id}')">إرسال PDF للجروب</button>${editBtn}</td></tr>`
   }).join('')||'<tr><td colspan="9">لا توجد فواتير محفوظة.</td></tr>';
   filterSalesArchiveByCustomer();
 }
+
+// طباعة فاتورة المندوب على رول حراري بعرض 80 مم.
+window.printRepThermalInvoice=async function(id){
+  if(!currentSalesRep){alert('الطباعة الحرارية متاحة من حساب المندوب فقط.');return;}
+  const w=window.open('','_blank','width=420,height=700');
+  if(!w){alert('اسمح بالنوافذ المنبثقة حتى يمكن فتح نافذة الطباعة.');return;}
+  try{
+    const {data:sale,error}=await sb.from('sales')
+      .select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency,sales_rep_id')
+      .eq('id',id).single();
+    if(error)throw error;
+    if(String(sale.sales_rep_id)!==String(currentSalesRep.id)){
+      throw new Error('لا يمكن طباعة فاتورة لا تخص حساب المندوب الحالي.');
+    }
+    const {data:details,error:de}=await sb.from('sale_items')
+      .select('item_id,quantity,unit_price,total').eq('sale_id',id);
+    if(de)throw de;
+    let customer=customersCache.find(c=>String(c.id)===String(sale.customer_id))||{};
+    if(sale.customer_id!==null&&sale.customer_id!==undefined){
+      const {data:c}=await sb.from('customers').select('name,phone,address')
+        .eq('id',sale.customer_id).maybeSingle();
+      if(c)customer={...customer,...c};
+    }
+    const {data:company}=await sb.from('company_settings').select('phone,address').eq('id',1).maybeSingle();
+    const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const money=v=>Number(v||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const names=new Map((itemsCache||[]).map(x=>[String(x.id),x.name]));
+    const currency=sale.currency==='USD'?'دولار':'جنيه';
+    const rows=(details||[]).map(d=>`<tr>
+      <td class="item">${safe(names.get(String(d.item_id))||('صنف '+d.item_id))}</td>
+      <td>${safe(d.quantity)}</td><td>${money(d.unit_price)}</td><td>${money(d.total)}</td>
+    </tr>`).join('');
+    w.document.open();
+    w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>فاتورة ${safe(sale.invoice_number)}</title>
+      <style>
+        @page{size:80mm auto;margin:3mm}
+        *{box-sizing:border-box}
+        html,body{width:74mm;margin:0;padding:0;background:#fff;color:#000}
+        body{font-family:Arial,Tahoma,sans-serif;font-size:11px;line-height:1.45;font-weight:600}
+        .receipt{width:100%;padding:0}
+        h2{font-size:16px;text-align:center;margin:0 0 3px}
+        .center{text-align:center}
+        .rule{border-top:1px dashed #000;margin:7px 0}
+        .meta div{margin:2px 0;overflow-wrap:anywhere}
+        table{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px}
+        th,td{padding:4px 2px;text-align:center;border-bottom:1px dashed #777;overflow-wrap:anywhere}
+        th{font-size:9px}
+        td{font-size:9px}
+        .item{text-align:right;width:34%}
+        .totals{margin-top:8px}
+        .total-line{display:flex;justify-content:space-between;gap:6px;margin:4px 0}
+        .grand{font-size:14px;font-weight:900;border-top:1px solid #000;padding-top:6px}
+        .thanks{text-align:center;margin:12px 0 4px}
+        @media print{html,body{width:74mm!important}.no-print{display:none!important}}
+      </style></head><body><main class="receipt">
+        <h2>صن شاين للاستيراد والتصدير</h2>
+        <div class="center">فاتورة مبيعات</div>
+        ${company?.phone?`<div class="center">هاتف: ${safe(company.phone)}</div>`:''}
+        <div class="rule"></div>
+        <section class="meta">
+          <div>رقم الفاتورة: ${safe(sale.invoice_number)}</div>
+          <div>التاريخ: ${safe(sale.invoice_date)}</div>
+          <div>المندوب: ${safe(currentSalesRep.name||'')}</div>
+          <div>العميل: ${safe(customer.name||'غير محدد')}</div>
+          ${customer.phone?`<div>الهاتف: ${safe(customer.phone)}</div>`:''}
+          ${customer.address?`<div>العنوان: ${safe(customer.address)}</div>`:''}
+        </section>
+        <div class="rule"></div>
+        <table><thead><tr><th class="item">الصنف</th><th>كمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
+        <tbody>${rows||'<tr><td colspan="4">لا توجد أصناف</td></tr>'}</tbody></table>
+        <section class="totals">
+          <div class="total-line grand"><span>الإجمالي</span><span>${money(sale.total_amount)} ${currency}</span></div>
+          <div class="total-line"><span>المدفوع</span><span>${money(sale.paid_amount)} ${currency}</span></div>
+          <div class="total-line"><span>المتبقي</span><span>${money(sale.remaining_amount)} ${currency}</span></div>
+        </section>
+        <div class="rule"></div><div class="thanks">شكراً لتعاملكم معنا</div>
+      </main><script>window.onload=()=>setTimeout(()=>{window.focus();window.print()},350)<\/script>
+      </body></html>`);
+    w.document.close();
+  }catch(e){
+    try{w.close()}catch(_){}
+    alert('تعذر تجهيز الفاتورة الحرارية: '+(e.message||e));
+  }
+};
 async function deleteArchivedSale(id){
   if(role!=='admin'){alert('مسح الفواتير متاح للمدير فقط.');return;}
   const row=[...document.querySelectorAll('#archiveRows tr')].find(tr=>tr.innerHTML.includes(`deleteArchivedSale('${id}')`));

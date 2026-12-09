@@ -3349,7 +3349,9 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     'items','customers','sales','sale_items','customer_transactions',
     'account_transactions','bank_accounts','company_checks','company_settings',
     'import_shipments','purchases','purchase_items','supplier_ledger',
-    'suppliers','operating_expenses','accounts','sale_return_requests','sales_reps','sales_rep_collection_receipts'
+    'suppliers','operating_expenses','accounts','sale_return_requests','sales_reps','sales_rep_collection_receipts',
+    // مصدر الأرصدة الفعلي وسجل حركة المخزون؛ يجب الاشتراك فيهما حتى تصل تحديثات البيع والتحويل والمرتجع.
+    'item_warehouse_stock','stock_movements','warehouses'
   ];
   const $rt=id=>document.getElementById(id);
   function realtimeStatus(text,ok){
@@ -3359,7 +3361,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   }
   function currentPage(){
     const title=$rt('pageTitle')?.textContent?.trim()||'';
-    const map={'لوحة التحكم':'dashboard','الأصناف والمخزون':'items','شحنات الاستيراد':'shipments','المبيعات':'sales','العملاء':'customers','المشتريات':'purchases','الموردون':'suppliers','شؤون الموظفين':'hr','الحسابات والخزينة':'accounts','الشيكات':'checks','التقارير':'reports','مرتجعات المبيعات':'returns','إعدادات المدير':'settings','أرقام الحسابات':'bank-directory','تحصيلات المندوبين':'rep-collections'};
+    const map={'لوحة التحكم':'dashboard','الأصناف والمخزون':'items','المخازن وكشف المخزون':'warehouses','شحنات الاستيراد':'shipments','المبيعات':'sales','العملاء':'customers','المشتريات':'purchases','الموردون':'suppliers','شؤون الموظفين':'hr','الحسابات والخزينة':'accounts','الشيكات':'checks','التقارير':'reports','مرتجعات المبيعات':'returns','إعدادات المدير':'settings','أرقام الحسابات':'bank-directory','تحصيلات المندوبين':'rep-collections'};
     return map[title]||'dashboard';
   }
   function userIsEditing(){
@@ -3390,6 +3392,11 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
         if(role==='admin'&&window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard();
       }else if(page==='items'){
         await window.loadItems?.();
+      }else if(page==='warehouses'){
+        // تحديث بيانات المخازن أولاً ثم إعادة قراءة الأرصدة والحركات من قاعدة البيانات.
+        await window.loadWarehouses?.();
+        await window.loadItems?.();
+        await window.loadWarehouseLedger?.();
       }else if(page==='customers'){
         await window.loadCustomers?.();
       }else if(page==='shipments'){

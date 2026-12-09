@@ -3501,7 +3501,22 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     startFallback();
     startItemsStockWatch();
   }
-  document.addEventListener('focusout',()=>{if(refreshQueued)setTimeout(()=>queueRefresh(80),80)});
+  // Direct fallback for the Items screen: re-read the authoritative rows from Supabase
+  // while the screen is open. This is independent of Realtime subscription delivery.
+  let directItemsRefreshBusy=false;
+  async function refreshItemsDirectly(){
+    const app=$rt('application'), items=$rt('items');
+    if(directItemsRefreshBusy||!window.sb||!role||document.hidden||!app||app.classList.contains('hidden')||!items||items.classList.contains('hidden'))return;
+    if(typeof window.loadItems!=='function')return;
+    directItemsRefreshBusy=true;
+    try{await window.loadItems();}
+    catch(e){console.warn('Sunshine direct Items refresh failed:',e)}
+    finally{directItemsRefreshBusy=false;}
+  }
+  // Keep this independent timer even if the Realtime channel is disconnected or misses an event.
+  setInterval(refreshItemsDirectly,2000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(refreshItemsDirectly,150)});
+    document.addEventListener('focusout',()=>{if(refreshQueued)setTimeout(()=>queueRefresh(80),80)});
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden&&window.sb&&role){if(Date.now()-lastRefreshAt>3000)queueRefresh();if(!realtimeChannel)startRealtime()}
   });

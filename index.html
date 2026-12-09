@@ -3376,7 +3376,9 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     if(!window.sb||!role||!$rt('application')||$rt('application').classList.contains('hidden'))return;
     const page=currentPage();
     // أرشيف الفواتير مستقل عن نموذج إنشاء الفاتورة؛ حدّثه حتى لو كان المؤشر داخل أحد حقول الفاتورة.
-    if(userIsEditing()){
+    // قسم الأصناف يعرض بيانات مخزنة في قاعدة البيانات فقط؛ إعادة رسم جدول الأصناف لا تمس حقول نموذج الإدخال.
+    // لذلك لا نوقف تحديثه اللحظي بسبب تركيز المؤشر أو وجود قيم محفوظة في حقول القسم.
+    if(userIsEditing() && page!=='items'){
       if(page==='sales' && !$rt('salesArchive')?.classList.contains('hidden')){
         refreshing=true;refreshQueued=false;lastRefreshAt=Date.now();
         try{await window.loadSalesArchive?.()}catch(e){console.warn('Sunshine archive refresh failed:',e)}
@@ -3430,7 +3432,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     finally{
       refreshing=false;
       // لا نفقد أي تغيير وصل أثناء تحميل البيانات؛ نفذ مزامنة لاحقة بعد انتهاء الطلب الحالي.
-      if(refreshQueued&&!document.hidden&&window.sb&&role&&!userIsEditing())queueRefresh(80);
+      if(refreshQueued&&!document.hidden&&window.sb&&role&&(currentPage()==='items'||!userIsEditing()))queueRefresh(80);
     }
   }
   function queueRefresh(delay=80){

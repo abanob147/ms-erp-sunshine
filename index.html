@@ -4986,8 +4986,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   const waiting=addBubble('جارٍ التفكير...','sunshine-ai-bot');button.disabled=true;
   if(fromVoice){isThinking=true;setStatus('لحظة، بفكر في سؤالك...');}
   try{
-   const egyptianDialectInstruction='تعليمات أسلوب الرد: أجب دائمًا باللغة العربية باللهجة المصرية العامية الطبيعية والواضحة، في الرد المكتوب والصوتي. تجنب الفصحى قدر الإمكان، واستخدم تعبيرات مصرية بسيطة ومحترمة. حافظ على أسماء الأزرار والأقسام كما تظهر في النظام. إذا احتوى السؤال على مصطلحات تقنية أو أسماء حقول، اتركها كما هي واشرحها بالمصري.\n\n';
-   const {data,error}=await window.sb.functions.invoke('sunshine-ai',{body:{message:egyptianDialectInstruction+message}});
+   // The Egyptian dialect is enforced by the Edge Function system instruction.
+   // Send only the user's actual question; never prepend style instructions to it.
+   const {data,error}=await window.sb.functions.invoke('sunshine-ai',{body:{message}});
    waiting.remove();
    if(error){let detail=error.message||'تعذر الاتصال بالمساعد.';if(error.context?.json){try{const body=await error.context.json();detail=body.message||body.error||detail;}catch(_){}}addBubble('تعذر الحصول على الرد: '+detail,'sunshine-ai-error');if(voiceMode)setStatus('تعذر الحصول على الرد. اتكلم بسؤالك مرة أخرى.');return;}
    const answer=typeof data==='string'?data:(data?.reply??data?.answer??data?.text??data?.response??data?.message);

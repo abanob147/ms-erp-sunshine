@@ -1089,13 +1089,17 @@ async function saveMyProfile(){if(!sb||!currentAuthUser)return;const full_name=$
  myProfileData=payload;myProfilePhotoFile=null;$('profileDisplayName').textContent=full_name;$('topProfileName').textContent=full_name;$('topProfileRole').textContent=role==='admin'?'مدير النظام':currentSalesRep?'مندوب مبيعات':'موظف الشركة';$('topProfileInitial').textContent=full_name.charAt(0)||'👤';if(avatar_path){const signed=await sb.storage.from('sunshine-profile-photos').createSignedUrl(avatar_path,3600);profileSetPhoto(signed.error?'':signed.data?.signedUrl||'')}else{profileSetPhoto('')}profileSetMessage('تم حفظ بيانات ملفك الشخصي بنجاح.',true);
  }catch(e){profileSetMessage('تعذر حفظ البيانات: '+(e?.message||String(e)))}finally{if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='حفظ البيانات'}}}
 async function enterApp(){
+ // Keep the application hidden until the authenticated role AND representative link
+ // have both been loaded and the permitted navigation has been applied. This prevents
+ // unauthorized sections flashing briefly during refresh/session restoration.
+ $('application')?.classList.add('hidden');
+ $('topuser')?.classList.add('hidden');
  const {data:{user}}=await sb.auth.getUser();
  currentAuthUser=user||null;
  const {data,error}=await sb.rpc('current_user_role');
- if(error||!data){await sb.auth.signOut();$('loginmsg').textContent='لم يتم العثور على صلاحية لهذا الحساب. راجع user_roles.';return}
+ if(error||!data){await sb.auth.signOut();$('login')?.classList.remove('hidden');$('loginmsg').textContent='لم يتم العثور على صلاحية لهذا الحساب. راجع user_roles.';return}
  role=data;
  $('who').textContent=user.email||'';
- $('topuser').classList.remove('hidden');$('login').classList.add('hidden');$('application').classList.remove('hidden');
  $('shipmentBell')?.classList.toggle('hidden',role!=='admin');
  document.querySelectorAll('[data-admin="1"]').forEach(b=>b.classList.toggle('hidden',role!=='admin'));
  document.querySelectorAll('[data-cost-only]').forEach(n=>n.classList.toggle('hidden',role!=='admin'));
@@ -1103,15 +1107,28 @@ async function enterApp(){
  const isRep=!!currentSalesRep;
  $('who').textContent=user.email||'';$('topProfileRole').textContent=role==='admin'?'مدير النظام':isRep?'مندوب مبيعات':'موظف الشركة';
  applyAccountNavigation(isRep);
+ // Reveal the app only after account-specific navigation restrictions are in place.
+ $('login')?.classList.add('hidden');
+ $('topuser')?.classList.remove('hidden');
+ $('application')?.classList.remove('hidden');
  await loadInvoiceCompanyContact();if(window.loadCheckAlertBadge)window.loadCheckAlertBadge();await loadNextInvoiceNumber();
  if(role==='admin'){await loadShipments();loadUsdEgpRate();if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard()}
  else{$('adminProfitDashboard')?.classList.add('hidden')}
 }
 function applyAccountNavigation(isRep){
+ // Rebuild navigation visibility from the authenticated account on every login/refresh.
+ // First clear stale visibility left by a previous account/session, then apply role rules.
  const repAllowed=['dashboard','items','warehouses','sales','customers','rep-collections','rep-returns'];
  document.querySelectorAll('#nav button[onclick*="openPage("]').forEach(btn=>{
-   const match=btn.getAttribute('onclick').match(/openPage\('([^']+)'/),page=match?.[1];
-   if(isRep)btn.classList.toggle('hidden',!repAllowed.includes(page));
+   const match=(btn.getAttribute('onclick')||'').match(/openPage\('([^']+)'/);
+   const page=match?.[1];
+   const adminOnly=btn.getAttribute('data-admin')==='1';
+   let visible=true;
+   if(role!=='admin' && adminOnly) visible=false;
+   if(isRep && !repAllowed.includes(page)) visible=false;
+   btn.classList.toggle('hidden',!visible);
+   if(visible){btn.style.removeProperty('display');btn.removeAttribute('aria-hidden');}
+   else{btn.setAttribute('aria-hidden','true');}
  });
 }
 async function loadInvoiceCompanyContact(){
@@ -1124,7 +1141,7 @@ async function loadInvoiceCompanyContact(){
  host.textContent=parts.join(' | ');
 }
 async function logout(){await sb.auth.signOut();location.reload()}
-function openPage(id,btn){if(currentSalesRep&&!['dashboard','items','warehouses','sales','customers','rep-collections'].includes(id)){alert('هذا القسم غير متاح لحساب المندوب.');return}if((id==='shipments'||id==='sales-reps')&&role!=='admin'){alert('هذه الصفحة متاحة للمدير فقط');return}document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps','rep-collections','placeholder'].forEach(x=>$(x)?.classList.add('hidden'));$('pageTitle').textContent=btn?btn.textContent.trim():id;if(['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps'].includes(id))$(id)?.classList.remove('hidden');else{$('placeholder').classList.remove('hidden');$('placeholderTitle').textContent=btn?btn.textContent.trim():id}if(id==='sales-reps'){loadSalesReps()}if(id==='warehouses'){if($('transferDate')&&!$('transferDate').value)$('transferDate').value=new Date().toISOString().slice(0,10);loadWarehouses().then(loadWarehouseLedger)}if(id==='items')loadWarehouses();if(id==='shipments')loadUsdEgpRate();if(id==='dashboard'&&role==='admin'&&window.loadAdminProfitDashboard)window.loadAdminProfitDashboard();if(id==='sales'){loadItems();loadCustomers();if(!$('invoiceRows').children.length)addInvoiceRow()}if(id==='returns'){returnLoadSales();returnLoadRequests()}}
+function openPage(id,btn){if(currentSalesRep&&!['dashboard','items','warehouses','sales','customers','rep-collections','rep-returns'].includes(id)){alert('هذا القسم غير متاح لحساب المندوب.');return}if((id==='shipments'||id==='sales-reps')&&role!=='admin'){alert('هذه الصفحة متاحة للمدير فقط');return}document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps','rep-collections','placeholder'].forEach(x=>$(x)?.classList.add('hidden'));$('pageTitle').textContent=btn?btn.textContent.trim():id;if(['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps'].includes(id))$(id)?.classList.remove('hidden');else{$('placeholder').classList.remove('hidden');$('placeholderTitle').textContent=btn?btn.textContent.trim():id}if(id==='sales-reps'){loadSalesReps()}if(id==='warehouses'){if($('transferDate')&&!$('transferDate').value)$('transferDate').value=new Date().toISOString().slice(0,10);loadWarehouses().then(loadWarehouseLedger)}if(id==='items')loadWarehouses();if(id==='shipments')loadUsdEgpRate();if(id==='dashboard'&&role==='admin'&&window.loadAdminProfitDashboard)window.loadAdminProfitDashboard();if(id==='sales'){loadItems();loadCustomers();if(!$('invoiceRows').children.length)addInvoiceRow()}if(id==='returns'){returnLoadSales();returnLoadRequests()}}
 function msg(id,t,ok){$(id).textContent=t;$(id).className='msg '+(ok?'ok':'error')}
 async function loadWarehouses(){if(!sb)return;const {data,error}=await sb.from('warehouses').select('id,name,is_active').order('id');if(error){warehousesCache=[];const m=$('warehouseMsg');if(m)m.textContent='تعذر تحميل المخازن: '+error.message+' — نفّذ ملف إعداد قاعدة البيانات المحدث.';return}warehousesCache=data||[];const active=warehousesCache.filter(w=>w.is_active!==false);const opts='<option value="">اختر المخزن</option>'+active.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');['iwarehouse','warehouseFilter','transferFrom','transferTo'].forEach(id=>{const el=$(id);if(el){const old=el.value;el.innerHTML=opts;if(old&&active.some(w=>String(w.id)===String(old)))el.value=old}});const view=$('itemWarehouseView');if(view){const old=view.value||'all';view.innerHTML='<option value="all">إجمالي ما في المخازن</option>'+active.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');view.value=(old==='all'||active.some(w=>String(w.id)===String(old)))?old:'all'}const ti=$('transferItem');if(ti)ti.innerHTML='<option value="">اختر الصنف</option>'+itemsCache.filter(x=>!x.is_archived).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');renderWarehouseAdminList()}
 function warehouseName(id){return warehousesCache.find(w=>String(w.id)===String(id))?.name||''}

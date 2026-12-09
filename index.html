@@ -3345,6 +3345,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
 (function(){
   let realtimeChannel=null, refreshTimer=null, refreshQueued=false, lastRefreshAt=0;
   let fallbackTimer=null, refreshing=false, reconnectTimer=null;
+  let stockWatchTimer=null, lastStockSnapshot='', stockChecking=false;
   const watchedTables=[
     'items','customers','sales','sale_items','customer_transactions',
     'account_transactions','bank_accounts','company_checks','company_settings',
@@ -3362,6 +3363,9 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   function currentPage(){
     const title=$rt('pageTitle')?.textContent?.trim()||'';
     const map={'لوحة التحكم':'dashboard','الأصناف والمخزون':'items','المخازن وكشف المخزون':'warehouses','شحنات الاستيراد':'shipments','المبيعات':'sales','العملاء':'customers','المشتريات':'purchases','الموردون':'suppliers','شؤون الموظفين':'hr','الحسابات والخزينة':'accounts','الشيكات':'checks','التقارير':'reports','مرتجعات المبيعات':'returns','إعدادات المدير':'settings','أرقام الحسابات':'bank-directory','تحصيلات المندوبين':'rep-collections'};
+    // Use the actual visible section as a fallback if the navigation title contains extra icon/spacing text.
+    if($rt('items')&&!$rt('items').classList.contains('hidden'))return 'items';
+    if($rt('warehouses')&&!$rt('warehouses').classList.contains('hidden'))return 'warehouses';
     return map[title]||'dashboard';
   }
   function userIsEditing(){
@@ -3440,6 +3444,32 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     if(refreshTimer)clearTimeout(refreshTimer);
     refreshTimer=setTimeout(()=>{refreshTimer=null;refreshVisiblePage()},delay);
   }
+  // مراقبة احتياطية دقيقة لرصيد المخزون أثناء بقاء شاشة الأصناف مفتوحة.
+  // تعتمد على مقارنة بيانات قاعدة البيانات فقط، ولا تغيّر الرصيد محليًا أو تجمع الحركات؛ لذلك لا تسبب تكرارًا.
+  async function checkItemsStockSnapshot(){
+    // Keep checking even when this browser window is in the background: another account/window may perform the transfer.
+    if(!window.sb||!role||currentPage()!=='items'||stockChecking)return;
+    stockChecking=true;
+    try{
+      const {data,error}=await sb.from('item_warehouse_stock')
+        .select('item_id,warehouse_id,quantity').order('item_id').order('warehouse_id');
+      if(error){console.warn('Sunshine stock snapshot check failed:',error.message);return;}
+      const snapshot=JSON.stringify((data||[]).map(x=>[String(x.item_id),String(x.warehouse_id),Number(x.quantity||0)]));
+      if(!lastStockSnapshot){lastStockSnapshot=snapshot;return;}
+      if(snapshot!==lastStockSnapshot){
+        lastStockSnapshot=snapshot;
+        console.debug('Sunshine stock snapshot changed; refreshing visible items.');
+        queueRefresh(50);
+      }
+    }catch(e){console.warn('Sunshine stock snapshot check failed:',e)}
+    finally{stockChecking=false;}
+  }
+  function startItemsStockWatch(){
+    if(stockWatchTimer)clearInterval(stockWatchTimer);
+    lastStockSnapshot='';
+    checkItemsStockSnapshot();
+    stockWatchTimer=setInterval(checkItemsStockSnapshot,1500);
+  }
   function startFallback(){
     if(fallbackTimer)clearInterval(fallbackTimer);
     // فحص احتياطي خفيف فقط؛ التحديث الأساسي يصل فورًا عبر Supabase Realtime.
@@ -3469,6 +3499,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
       }
     });
     startFallback();
+    startItemsStockWatch();
   }
   document.addEventListener('focusout',()=>{if(refreshQueued)setTimeout(()=>queueRefresh(80),80)});
   document.addEventListener('visibilitychange',()=>{
@@ -3487,6 +3518,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     window.logout=async function(){
       if(refreshTimer)clearTimeout(refreshTimer);
       if(fallbackTimer)clearInterval(fallbackTimer);
+      if(stockWatchTimer)clearInterval(stockWatchTimer);
       if(reconnectTimer)clearTimeout(reconnectTimer);
       if(realtimeChannel){try{await sb.removeChannel(realtimeChannel)}catch(e){}realtimeChannel=null}
       return originalLogout.apply(this,arguments);

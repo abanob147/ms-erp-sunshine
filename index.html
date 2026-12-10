@@ -648,7 +648,7 @@ function toggleSunshinePassword(button){
 <p class="muted">ملاحظة: تنفيذ التسوية المالية يتطلب تشغيل تحديث SQL الخاص بالمرتجعات في Supabase أولًا. قيمة المرتجع تُسجل كرصيد دائن للعميل ولا تُصرف نقدًا من الخزينة تلقائيًا.</p>
 </div><div id="placeholder" class="card hidden"><h3 id="placeholderTitle"></h3><p class="muted">هذه الوحدة في مرحلة التوصيل بقاعدة البيانات.</p></div></main></div></section></div>
 <script>
-let sb=null,role=null,currentAuthUser=null,myProfileData=null,myProfilePhotoFile=null,itemsCache=[],warehousesCache=[],warehouseBalancesCache=[],customersCache=[],salesRepsCache=[],currentSalesRep=null,pendingSaleRequestId=null,editingItemId=null,editingCustomerId=null,editingSaleId=null;const $=id=>document.getElementById(id);
+let sb=null,role=null,currentAuthUser=null,myProfileData=null,myProfilePhotoFile=null,sunshinePresenceChannel=null,sunshinePresenceSessionKey=null,sunshineEmployeeRowsCache=[],itemsCache=[],warehousesCache=[],warehouseBalancesCache=[],customersCache=[],salesRepsCache=[],currentSalesRep=null,pendingSaleRequestId=null,editingItemId=null,editingCustomerId=null,editingSaleId=null;const $=id=>document.getElementById(id);
 function newSaleRequestId(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
 function saveConfig(){const u=$('url').value.trim(),k=$('key').value.trim();if(!u||!k){$('setupmsg').textContent='أدخل الرابط ومفتاح النشر العام';return}localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);connect()}
 function connect(){const defaultUrl='https://dgfkfjlduphyyguegglv.supabase.co';const defaultKey='sb_publishable_7GhAMXRCtAlATdS_O6gKJQ_H2PZE0sH';const u=String(localStorage.getItem('sun_url')||defaultUrl||'').trim().replace(/\/+$/,'');const k=localStorage.getItem('sun_key')||defaultKey;if(!u||!k)return;localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);$('url').value=u;$('key').value=k;sb=window.supabase.createClient(u,k,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.sb=sb;$('setup').classList.add('hidden');$('login').classList.remove('hidden');sb.auth.getSession().then(async({data})=>{if(data.session)await enterApp()})}
@@ -1086,8 +1086,48 @@ async function loadMyProfile(){if(!sb||!currentAuthUser)return;const {data,error
 async function saveMyProfile(){if(!sb||!currentAuthUser)return;const full_name=$('profileName').value.trim(),phone=$('profilePhone').value.trim(),address=$('profileAddress').value.trim();if(!full_name){profileSetMessage('اكتب الاسم أولاً.');return}const saveBtn=document.querySelector('#myProfileModal button[onclick="saveMyProfile()"]');if(saveBtn){saveBtn.disabled=true;saveBtn.textContent='جارٍ الحفظ...'}try{let avatar_path=myProfileData?.avatar_path||null;if(myProfilePhotoFile){const ext=myProfilePhotoFile.type==='image/png'?'png':myProfilePhotoFile.type==='image/webp'?'webp':'jpg';const path=currentAuthUser.id+'/profile-'+Date.now()+'.'+ext;const up=await sb.storage.from('sunshine-profile-photos').upload(path,myProfilePhotoFile,{upsert:true,contentType:myProfilePhotoFile.type});if(up.error)throw up.error;avatar_path=path}
  const payload={user_id:currentAuthUser.id,full_name,phone:phone||null,address:address||null,avatar_path,updated_at:new Date().toISOString()};const {error}=await sb.from('sunshine_user_profiles').upsert(payload,{onConflict:'user_id'});if(error)throw error;
 
- myProfileData=payload;myProfilePhotoFile=null;$('profileDisplayName').textContent=full_name;$('topProfileName').textContent=full_name;$('topProfileRole').textContent=role==='admin'?'مدير النظام':currentSalesRep?'مندوب مبيعات':'موظف الشركة';$('topProfileInitial').textContent=full_name.charAt(0)||'👤';if(avatar_path){const signed=await sb.storage.from('sunshine-profile-photos').createSignedUrl(avatar_path,3600);profileSetPhoto(signed.error?'':signed.data?.signedUrl||'')}else{profileSetPhoto('')}profileSetMessage('تم حفظ بيانات ملفك الشخصي بنجاح.',true);
+ myProfileData=payload;myProfilePhotoFile=null;await sunshineRefreshPresenceIdentity(full_name);$('profileDisplayName').textContent=full_name;$('topProfileName').textContent=full_name;$('topProfileRole').textContent=role==='admin'?'مدير النظام':currentSalesRep?'مندوب مبيعات':'موظف الشركة';$('topProfileInitial').textContent=full_name.charAt(0)||'👤';if(avatar_path){const signed=await sb.storage.from('sunshine-profile-photos').createSignedUrl(avatar_path,3600);profileSetPhoto(signed.error?'':signed.data?.signedUrl||'')}else{profileSetPhoto('')}profileSetMessage('تم حفظ بيانات ملفك الشخصي بنجاح.',true);
  }catch(e){profileSetMessage('تعذر حفظ البيانات: '+(e?.message||String(e)))}finally{if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='حفظ البيانات'}}}
+function sunshinePresenceEsc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function sunshinePresenceUsers(){
+ const state=sunshinePresenceChannel?.presenceState?.()||{};const online=new Map();
+ Object.values(state).flat().forEach(meta=>{if(meta?.user_id)online.set(String(meta.user_id),meta)});
+ return online;
+}
+function sunshineRenderEmployeePresence(){
+ const body=$('employeeRows');if(!body||role!=='admin')return;
+ const online=sunshinePresenceUsers();let count=0;
+ const rows=sunshineEmployeeRowsCache||[];
+ body.innerHTML=rows.length?rows.map(e=>{
+  const isOnline=online.has(String(e.user_id));if(isOnline)count++;
+  return `<tr><td>${sunshinePresenceEsc(e.name||'—')}</td><td>${sunshinePresenceEsc(e.username||'')}</td><td><span style="display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:20px;background:${isOnline?'#e8f7ee':'#f1f3f5'};color:${isOnline?'#168447':'#697386'};font-weight:700;white-space:nowrap"><i style="width:8px;height:8px;border-radius:50%;background:${isOnline?'#16a34a':'#9ca3af'};display:inline-block"></i>${isOnline?'متصل الآن':'غير متصل'}</span></td><td><button type="button" class="secondary" onclick="sunshineEditEmployee('${sunshinePresenceEsc(e.user_id)}','${sunshinePresenceEsc(e.name||'').replace(/'/g,"\\'")}','${sunshinePresenceEsc(e.username||'').replace(/'/g,"\\'")}')">تعديل</button> <button type="button" style="background:#b42318" onclick="sunshineDeleteEmployee('${sunshinePresenceEsc(e.user_id)}')">مسح الحساب</button></td></tr>`;
+ }).join(''):'<tr><td colspan="4">لا توجد حسابات لموظفي الشركة. حسابات المندوبين موجودة في صفحة مندوبو المبيعات.</td></tr>';
+ const summary=$('employeePresenceSummary');if(summary){summary.innerHTML=`<span style="display:inline-flex;align-items:center;gap:7px"><i style="width:9px;height:9px;border-radius:50%;background:#16a34a;display:inline-block"></i>متصل الآن: <b>${count}</b></span><span style="color:#73788b">إجمالي الموظفين: <b>${rows.length}</b></span><span style="color:#73788b;font-size:12px">تتحدث الحالة تلقائيًا</span>`;}
+}
+async function sunshineStartPresence(){
+ if(!sb||!currentAuthUser||sunshinePresenceChannel)return;
+ sunshinePresenceSessionKey=`${currentAuthUser.id}:${(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2))}`;
+ const displayName=$('topProfileName')?.textContent?.trim()||currentSalesRep?.name||currentAuthUser.user_metadata?.full_name||(currentAuthUser.email||'').split('@')[0]||'مستخدم';
+ const channel=sb.channel('sunshine-erp-user-presence',{config:{presence:{key:sunshinePresenceSessionKey},broadcast:{self:false}}});
+ sunshinePresenceChannel=channel;
+ channel.on('presence',{event:'sync'},()=>sunshineRenderEmployeePresence());
+ channel.subscribe(async status=>{
+  if(status==='SUBSCRIBED'){
+   try{await channel.track({user_id:currentAuthUser.id,name:displayName,role:role,is_rep:!!currentSalesRep,online_at:new Date().toISOString()});}
+   catch(err){console.warn('Sunshine presence tracking failed:',err);}
+  }
+ });
+}
+async function sunshineRefreshPresenceIdentity(name){
+ if(!sunshinePresenceChannel||!currentAuthUser)return;
+ try{await sunshinePresenceChannel.track({user_id:currentAuthUser.id,name:name||'مستخدم',role,is_rep:!!currentSalesRep,online_at:new Date().toISOString()});}catch(_){ }
+}
+async function sunshineStopPresence(){
+ const channel=sunshinePresenceChannel;sunshinePresenceChannel=null;sunshinePresenceSessionKey=null;
+ if(channel&&sb){try{await channel.untrack();await sb.removeChannel(channel);}catch(_){}}
+}
+window.addEventListener('beforeunload',()=>{try{sunshinePresenceChannel?.untrack();}catch(_){}});
+
 async function enterApp(){
  // Keep the application hidden until the authenticated role AND representative link
  // have both been loaded and the permitted navigation has been applied. This prevents
@@ -1103,7 +1143,7 @@ async function enterApp(){
  $('shipmentBell')?.classList.toggle('hidden',role!=='admin');
  document.querySelectorAll('[data-admin="1"]').forEach(b=>b.classList.toggle('hidden',role!=='admin'));
  document.querySelectorAll('[data-cost-only]').forEach(n=>n.classList.toggle('hidden',role!=='admin'));
- await loadWarehouses();await loadSalesReps();const {data:{session:activeSession}}=await sb.auth.getSession();if(!activeSession)return;await loadMyProfileHeader();await loadCustomers();await loadItems();
+ await loadWarehouses();await loadSalesReps();const {data:{session:activeSession}}=await sb.auth.getSession();if(!activeSession)return;await loadMyProfileHeader();await sunshineStartPresence();await loadCustomers();await loadItems();
  const isRep=!!currentSalesRep;
  $('who').textContent=user.email||'';$('topProfileRole').textContent=role==='admin'?'مدير النظام':isRep?'مندوب مبيعات':'موظف الشركة';
  applyAccountNavigation(isRep);
@@ -1140,7 +1180,7 @@ async function loadInvoiceCompanyContact(){
  if(data?.address)parts.push('عنوان الشركة: '+data.address);
  host.textContent=parts.join(' | ');
 }
-async function logout(){await sb.auth.signOut();location.reload()}
+async function logout(){await sunshineStopPresence();await sb.auth.signOut();location.reload()}
 function openPage(id,btn){if(currentSalesRep&&!['dashboard','items','warehouses','sales','customers','rep-collections','rep-returns'].includes(id)){alert('هذا القسم غير متاح لحساب المندوب.');return}if((id==='shipments'||id==='sales-reps')&&role!=='admin'){alert('هذه الصفحة متاحة للمدير فقط');return}document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps','rep-collections','placeholder'].forEach(x=>$(x)?.classList.add('hidden'));$('pageTitle').textContent=btn?btn.textContent.trim():id;if(['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps'].includes(id))$(id)?.classList.remove('hidden');else{$('placeholder').classList.remove('hidden');$('placeholderTitle').textContent=btn?btn.textContent.trim():id}if(id==='sales-reps'){loadSalesReps()}if(id==='warehouses'){if($('transferDate')&&!$('transferDate').value)$('transferDate').value=new Date().toISOString().slice(0,10);loadWarehouses().then(loadWarehouseLedger)}if(id==='items')loadWarehouses();if(id==='shipments')loadUsdEgpRate();if(id==='dashboard'&&role==='admin'&&window.loadAdminProfitDashboard)window.loadAdminProfitDashboard();if(id==='sales'){loadItems();loadCustomers();if(!$('invoiceRows').children.length)addInvoiceRow()}if(id==='returns'){returnLoadSales();returnLoadRequests()}}
 function msg(id,t,ok){$(id).textContent=t;$(id).className='msg '+(ok?'ok':'error')}
 async function loadWarehouses(){if(!sb)return;const {data,error}=await sb.from('warehouses').select('id,name,is_active').order('id');if(error){warehousesCache=[];const m=$('warehouseMsg');if(m)m.textContent='تعذر تحميل المخازن: '+error.message+' — نفّذ ملف إعداد قاعدة البيانات المحدث.';return}warehousesCache=data||[];const active=warehousesCache.filter(w=>w.is_active!==false);const opts='<option value="">اختر المخزن</option>'+active.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');['iwarehouse','warehouseFilter','transferFrom','transferTo'].forEach(id=>{const el=$(id);if(el){const old=el.value;el.innerHTML=opts;if(old&&active.some(w=>String(w.id)===String(old)))el.value=old}});const view=$('itemWarehouseView');if(view){const old=view.value||'all';view.innerHTML='<option value="all">إجمالي ما في المخازن</option>'+active.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');view.value=(old==='all'||active.some(w=>String(w.id)===String(old)))?old:'all'}const ti=$('transferItem');if(ti)ti.innerHTML='<option value="">اختر الصنف</option>'+itemsCache.filter(x=>!x.is_archived).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');renderWarehouseAdminList()}
@@ -3091,7 +3131,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
  // Employee creation must be performed by a server-side Edge Function using the service-role key.
  const oldSettings=window.loadCompanySettings;
  window.loadCompanySettings=async function(){await oldSettings();if(role!=='admin')return;
-  $('placeholder').insertAdjacentHTML('beforeend',`<div class="finance-section"><h3>إدارة حسابات موظفي الشركة فقط</h3><p class="finance-note">هذه الصفحة مخصصة لموظفي الشركة الداخليين فقط. حسابات مندوبي المبيعات لا تظهر هنا؛ يتم إنشاؤها وإدارتها حصريًا من صفحة «مندوبو المبيعات». الحذف يزيل حساب دخول الموظف نهائيًا ولا يحذف فواتيره أو حركاته التجارية.</p><div class="finance-form"><div><label>اسم الموظف</label><input id="empName" autocomplete="off"></div><div><label>اسم المستخدم</label><input id="empUsername" autocomplete="off"></div><div><label>كلمة مرور مؤقتة (8 أحرف على الأقل)</label><input id="empPassword" type="password" autocomplete="new-password"></div></div><div class="finance-actions"><button type="button" onclick="sunshineCreateEmployee()">إنشاء حساب الموظف</button><button type="button" class="secondary" onclick="sunshineLoadEmployees()">تحديث قائمة الموظفين</button></div><p id="empMsg" class="msg"></p><h4>حسابات موظفي الشركة (بدون المندوبين)</h4><div class="scroll"><table><thead><tr><th>اسم الموظف</th><th>اسم المستخدم</th><th>الإجراء</th></tr></thead><tbody id="employeeRows"><tr><td colspan="3">جارٍ تحميل الحسابات...</td></tr></tbody></table></div><p class="muted">الحذف نهائي لحساب الدخول. تأكد من اختيار الموظف الصحيح قبل التأكيد.</p></div>`);
+  $('placeholder').insertAdjacentHTML('beforeend',`<div class="finance-section"><h3>إدارة حسابات موظفي الشركة فقط</h3><p class="finance-note">هذه الصفحة مخصصة لموظفي الشركة الداخليين فقط. حسابات مندوبي المبيعات لا تظهر هنا؛ يتم إنشاؤها وإدارتها حصريًا من صفحة «مندوبو المبيعات». الحذف يزيل حساب دخول الموظف نهائيًا ولا يحذف فواتيره أو حركاته التجارية.</p><div class="finance-form"><div><label>اسم الموظف</label><input id="empName" autocomplete="off"></div><div><label>اسم المستخدم</label><input id="empUsername" autocomplete="off"></div><div><label>كلمة مرور مؤقتة (8 أحرف على الأقل)</label><input id="empPassword" type="password" autocomplete="new-password"></div></div><div class="finance-actions"><button type="button" onclick="sunshineCreateEmployee()">إنشاء حساب الموظف</button><button type="button" class="secondary" onclick="sunshineLoadEmployees()">تحديث قائمة الموظفين</button></div><p id="empMsg" class="msg"></p><h4>حسابات موظفي الشركة (بدون المندوبين)</h4><div id="employeePresenceSummary" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin:10px 0;background:#f8fafc;border:1px solid #e8edf2;border-radius:10px;font-size:13px">جارٍ فحص حالة الاتصال...</div><div class="scroll"><table><thead><tr><th>اسم الموظف</th><th>اسم المستخدم</th><th>حالة الاتصال</th><th>الإجراء</th></tr></thead><tbody id="employeeRows"><tr><td colspan="4">جارٍ تحميل الحسابات...</td></tr></tbody></table></div><p class="muted">الحذف نهائي لحساب الدخول. تأكد من اختيار الموظف الصحيح قبل التأكيد.</p></div>`);
   await sunshineLoadEmployees();
  };
  window.sunshineEmployeeApi=async function(action,userId=null,extra={}){
@@ -3102,7 +3142,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
  };
  window.sunshineLoadEmployees=async function(){
   const tbody=$('employeeRows');if(!tbody||role!=='admin')return;
-  tbody.innerHTML='<tr><td colspan="3">جارٍ تحميل الحسابات...</td></tr>';
+  tbody.innerHTML='<tr><td colspan="4">جارٍ تحميل الحسابات...</td></tr>';
   try{
    const data=await sunshineEmployeeApi('list');
    const allRows=data.employees||[];
@@ -3112,8 +3152,8 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
    if(repLinksError)throw new Error('تعذر التحقق من حسابات المندوبين لفصلها عن الموظفين: '+repLinksError.message);
    const repUserIds=new Set((repLinks||[]).map(x=>String(x.user_id)));
    const rows=allRows.filter(e=>!repUserIds.has(String(e.user_id)));
-   tbody.innerHTML=rows.length?rows.map(e=>`<tr><td>${String(e.name||'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</td><td>${String(e.username||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</td><td><button type="button" class="secondary" onclick="sunshineEditEmployee('${e.user_id}','${String(e.name||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")}','${String(e.username||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">تعديل</button> <button type="button" style="background:#b42318" onclick="sunshineDeleteEmployee('${e.user_id}')">مسح الحساب</button></td></tr>`).join(''):'<tr><td colspan="3">لا توجد حسابات لموظفي الشركة. حسابات المندوبين موجودة في صفحة مندوبو المبيعات.</td></tr>';
-  }catch(err){tbody.innerHTML=`<tr><td colspan="3">تعذر تحميل الحسابات: ${String(err.message||err)}</td></tr>`;}
+   sunshineEmployeeRowsCache=rows;sunshineRenderEmployeePresence();
+  }catch(err){tbody.innerHTML=`<tr><td colspan="4">تعذر تحميل الحسابات: ${String(err.message||err)}</td></tr>`;}
  };
  window.sunshineEditEmployee=async function(userId,currentName,currentUsername){
   if(role!=='admin'||!userId)return;

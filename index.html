@@ -1374,7 +1374,54 @@ function printRepCustodyPDF(){
 function normalizeSalesSearch(value){return String(value||'').toLocaleLowerCase('ar').normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').trim()}
 function filterSalesSelect(selectId,query){const sel=$(selectId);if(!sel)return;const q=normalizeSalesSearch(query);Array.from(sel.options).forEach((option,index)=>{option.hidden=index!==0&&!!q&&!normalizeSalesSearch(option.textContent).includes(q)});if(sel.selectedOptions.length&&sel.selectedOptions[0].hidden)sel.value=''}
 function refreshInvoiceItemLists(){document.querySelectorAll('.invoice-product').forEach(sel=>{const old=sel.value;const oldItem=old!==''?itemsCache[Number(old)]:null;const eligible=itemsCache.map((x,i)=>({x,i})).filter(v=>itemHasApprovedPrices(v.x)&&(!v.x.is_archived||String(v.i)===String(old)||String(v.x.id)===String(oldItem?.id)));sel.innerHTML='<option value="">-- اختر صنفًا مسعّرًا من المخزون --</option>'+eligible.map(({x,i})=>`<option value="${i}">${esc(x.name)}${x.sku?' - '+esc(x.sku):''}${x.is_archived?' (مؤرشف - فاتورة سابقة)':''}</option>`).join('');if(old!=='')sel.value=old;const search=sel.previousElementSibling;if(search&&search.classList.contains('invoice-product-search'))filterSalesSelect(sel.id,search.value)})}
-async function loadCustomers(){refreshCustomerRepOptions();if(!sb)return;const {data,error}=await sb.from('customers').select('*').order('name');if(error){customersCache=[];$('custrows').innerHTML='<tr><td colspan="6">تعذر تحميل العملاء: '+esc(error.message)+' — تأكد من وجود جدول العملاء.</td></tr>';$('customerSelect').innerHTML='<option value="">-- لا توجد قائمة عملاء متاحة --</option>';return}customersCache=(data||[]).filter(c=>c.customer_type!=='sales_rep'&&(!currentSalesRep||String(c.sales_rep_id)===String(currentSalesRep.id)));$('custrows').innerHTML=customersCache.map(c=>{const hasLoc=Number.isFinite(Number(c.location_latitude))&&Number.isFinite(Number(c.location_longitude))&&c.location_latitude!==null&&c.location_longitude!==null;const loc=hasLoc?`<a href="https://www.google.com/maps?q=${encodeURIComponent(c.location_latitude+','+c.location_longitude)}" target="_blank" rel="noopener">فتح الموقع (${Number(c.location_latitude).toFixed(6)}, ${Number(c.location_longitude).toFixed(6)})</a>`:'—';return `<tr><td>${esc(c.name)}</td><td>${esc(c.phone||'')}</td><td>${esc(c.address||'')}</td><td>${loc}</td><td>${esc(salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—')}</td><td>${role==='admin'?`<button type="button" style="background:#a11" onclick="deleteCustomer('${String(c.id)}')">حذف نهائي</button>`:''} <button type="button" class="secondary" onclick="editCustomer('${String(c.id)}')">تعديل</button> <button type="button" style="background:#168b55" onclick="chatWhatsAppForCustomer('${String(c.id)}')">واتساب</button></td></tr>`}).join('');$('customerSelect').innerHTML='<option value="">-- اختر العميل --</option>'+customersCache.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('')}
+async function loadCustomers(){refreshCustomerRepOptions();if(!sb)return;const {data,error}=await sb.from('customers').select('*').order('name');if(error){customersCache=[];$('custrows').innerHTML='<tr><td colspan="6">تعذر تحميل العملاء: '+esc(error.message)+' — تأكد من وجود جدول العملاء.</td></tr>';$('customerSelect').innerHTML='<option value="">-- لا توجد قائمة عملاء متاحة --</option>';return}customersCache=(data||[]).filter(c=>c.customer_type!=='sales_rep'&&(!currentSalesRep||String(c.sales_rep_id)===String(currentSalesRep.id)));await loadCustomerOpeningBalances();$('custrows').innerHTML=customersCache.map(c=>{const hasLoc=Number.isFinite(Number(c.location_latitude))&&Number.isFinite(Number(c.location_longitude))&&c.location_latitude!==null&&c.location_longitude!==null;const loc=hasLoc?`<a href="https://www.google.com/maps?q=${encodeURIComponent(c.location_latitude+','+c.location_longitude)}" target="_blank" rel="noopener">فتح الموقع (${Number(c.location_latitude).toFixed(6)}, ${Number(c.location_longitude).toFixed(6)})</a>`:'—';return `<tr><td>${esc(c.name)}${customerOpeningDebtHtml(c.id)}</td><td>${esc(c.phone||'')}</td><td>${esc(c.address||'')}</td><td>${loc}</td><td>${esc(salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—')}</td><td>${['admin','employee'].includes(role)?`<button type="button" style="background:#a90d58" onclick="addCustomerOpeningDebt('${String(c.id)}')">إضافة مديونية سابقة</button>`:''} ${role==='admin'?`<button type="button" style="background:#a11" onclick="deleteCustomer('${String(c.id)}')">حذف نهائي</button>`:''} <button type="button" class="secondary" onclick="editCustomer('${String(c.id)}')">تعديل</button> <button type="button" style="background:#168b55" onclick="chatWhatsAppForCustomer('${String(c.id)}')">واتساب</button></td></tr>`}).join('');$('customerSelect').innerHTML='<option value="">-- اختر العميل --</option>'+customersCache.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('')}
+
+
+let customerOpeningBalancesCache=[];
+async function loadCustomerOpeningBalances(){
+ if(!['admin','employee'].includes(role)){customerOpeningBalancesCache=[];return}
+ const {data,error}=await sb.rpc('admin_list_customer_opening_balances');
+ if(error){console.warn('تعذر تحميل المديونيات الافتتاحية:',error.message);customerOpeningBalancesCache=[];return}
+ customerOpeningBalancesCache=Array.isArray(data)?data:(Array.isArray(data?.items)?data.items:[]);
+}
+async function addCustomerOpeningDebt(customerId){
+ if(!['admin','employee'].includes(role)){alert('إضافة المديونية السابقة متاحة للمدير والموظف فقط');return}
+ const customer=customersCache.find(c=>String(c.id)===String(customerId));if(!customer)return;
+ const raw=prompt('اكتب قيمة المديونية السابقة للعميل '+customer.name+' بالجنيه المصري:');if(raw===null)return;
+ const amount=Number(String(raw).replace(/,/g,''));if(!Number.isFinite(amount)||amount<=0){alert('اكتب مبلغًا صحيحًا أكبر من صفر.');return}
+ const date=prompt('تاريخ المديونية (YYYY-MM-DD):',new Date().toISOString().slice(0,10));if(date===null)return;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){alert('صيغة التاريخ غير صحيحة.');return}
+ const note=prompt('ملاحظات (اختياري):','مديونية سابقة قبل تشغيل النظام')||'مديونية سابقة قبل تشغيل النظام';
+ const {error}=await sb.rpc('admin_add_customer_opening_balance',{p_customer_id:Number(customerId),p_amount:amount,p_date:date,p_description:note});
+ if(error){alert('لم تتم إضافة المديونية: '+error.message);return}
+ alert('تمت إضافة المديونية إلى كشف حساب العميل دون إنشاء فاتورة أو التأثير على الخزينة أو المخزون.');
+ await loadCustomerOpeningBalances();await loadCustomers();
+}
+async function editCustomerOpeningDebt(id){
+ if(role!=='admin'){alert('التعديل متاح للمدير فقط');return}
+ const row=customerOpeningBalancesCache.find(x=>String(x.id)===String(id));if(!row)return;
+ const raw=prompt('القيمة الجديدة للمديونية بالجنيه:',String(row.amount));if(raw===null)return;
+ const amount=Number(String(raw).replace(/,/g,''));if(!Number.isFinite(amount)||amount<=0){alert('اكتب مبلغًا صحيحًا أكبر من صفر.');return}
+ const date=prompt('تاريخ المديونية (YYYY-MM-DD):',row.transaction_date);if(date===null)return;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){alert('صيغة التاريخ غير صحيحة.');return}
+ const description=prompt('البيان:',row.description||'مديونية سابقة قبل تشغيل النظام');if(description===null)return;
+ const {error}=await sb.rpc('admin_update_customer_opening_balance',{p_id:Number(id),p_amount:amount,p_date:date,p_description:description});
+ if(error){alert('تعذر تعديل المديونية: '+error.message);return}
+ await loadCustomerOpeningBalances();await loadCustomers();
+}
+async function deleteCustomerOpeningDebt(id){
+ if(role!=='admin'){alert('الحذف متاح للمدير فقط');return}
+ const row=customerOpeningBalancesCache.find(x=>String(x.id)===String(id));if(!row)return;
+ if(!confirm('هل تريد حذف قيد المديونية السابقة بقيمة '+Number(row.amount).toLocaleString('ar-EG')+' جنيه؟ لن يتم حذف فواتير أو تحصيلات العميل.'))return;
+ const {error}=await sb.rpc('admin_delete_customer_opening_balance',{p_id:Number(id)});
+ if(error){alert('تعذر حذف المديونية: '+error.message);return}
+ await loadCustomerOpeningBalances();await loadCustomers();
+}
+function customerOpeningDebtHtml(customerId){
+ const rows=customerOpeningBalancesCache.filter(x=>String(x.customer_id)===String(customerId));
+ if(!rows.length)return '';
+ return `<div style="margin-top:6px;font-size:11px;color:#8a315c">${rows.map(x=>`<div>مديونية سابقة: ${Number(x.amount||0).toLocaleString('ar-EG')} ج.م — ${esc(x.transaction_date||'')}${role==='admin'?` <button type="button" class="secondary" style="padding:3px 7px;font-size:10px" onclick="editCustomerOpeningDebt('${x.id}')">تعديل</button> <button type="button" style="padding:3px 7px;font-size:10px;background:#a11" onclick="deleteCustomerOpeningDebt('${x.id}')">حذف</button>`:''}</div>`).join('')}</div>`;
+}
 
 function refreshCustomerRepOptions(){
  const sel=$('custSalesRep');if(!sel)return;

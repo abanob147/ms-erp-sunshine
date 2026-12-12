@@ -507,7 +507,7 @@ function toggleSunshinePassword(button){
 </div></header>
 <div class="wrap">
 <section id="setup" class="card hidden" aria-hidden="true"><h2>إعداد الاتصال بقاعدة البيانات</h2><p class="muted">أدخل رابط مشروع قاعدة البيانات ومفتاح النشر العام فقط. لا تضع المفتاح السري هنا.</p><div class="grid"><div><label>رابط مشروع قاعدة البيانات</label><input id="url" placeholder="رابط المشروع"></div><div><label>مفتاح النشر العام</label><input id="key" placeholder="مفتاح النشر العام"></div></div><button onclick="saveConfig()">حفظ الاتصال</button><p id="setupmsg" class="msg"></p></section>
-<section id="login" class="card login hidden sunshine-login">
+<section id="login" class="card login hidden sunshine-login" autocomplete="off">
   <div class="sunshine-login-brand">
     <div class="sunshine-login-brand-inner">
       <div class="sunshine-login-logo-wrap">
@@ -548,11 +548,11 @@ function toggleSunshinePassword(button){
       <button type="button" class="account-choice" data-account-choice="rep" onclick="chooseLoginType('rep')"><span class="choice-icon">🚚</span><strong>مندوب</strong></button>
     </div>
     <select id="loginType" class="hidden" onchange="switchLogin()"><option value="admin">المدير</option><option value="employee">موظف الشركة</option><option value="rep">مندوب المبيعات</option></select>
-    <div id="emailBox" class="sunshine-login-field"><label>البريد الإلكتروني للمدير</label><input id="email" type="email" autocomplete="username" placeholder="أدخل البريد الإلكتروني"></div>
-    <div id="usernameBox" class="hidden sunshine-login-field"><label id="usernameLabel">اسم المستخدم</label><input id="username" autocomplete="username" placeholder="أدخل اسم المستخدم"></div>
+    <div id="emailBox" class="sunshine-login-field"><label>البريد الإلكتروني للمدير</label><input id="email" type="email" name="sunshine_admin_login_email" autocomplete="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="أدخل البريد الإلكتروني"></div>
+    <div id="usernameBox" class="hidden sunshine-login-field"><label id="usernameLabel">اسم المستخدم</label><input id="username" name="sunshine_employee_login_name" autocomplete="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="أدخل اسم المستخدم"></div>
     <div class="sunshine-login-field"><label for="password">كلمة المرور</label>
       <div class="sunshine-password-wrap">
-        <input id="password" type="password" autocomplete="current-password" placeholder="أدخل كلمة المرور">
+        <input id="password" type="password" name="sunshine_login_secret" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="أدخل كلمة المرور">
         <button type="button" class="sunshine-password-toggle" aria-label="إظهار كلمة المرور" aria-pressed="false" onclick="toggleSunshinePassword(this)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
@@ -651,7 +651,7 @@ function toggleSunshinePassword(button){
 let sb=null,role=null,currentAuthUser=null,myProfileData=null,myProfilePhotoFile=null,sunshinePresenceChannel=null,sunshinePresenceSessionKey=null,sunshineEmployeeRowsCache=[],itemsCache=[],warehousesCache=[],warehouseBalancesCache=[],customersCache=[],salesRepsCache=[],currentSalesRep=null,pendingSaleRequestId=null,editingItemId=null,editingCustomerId=null,editingSaleId=null;const $=id=>document.getElementById(id);
 function newSaleRequestId(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
 function saveConfig(){const u=$('url').value.trim(),k=$('key').value.trim();if(!u||!k){$('setupmsg').textContent='أدخل الرابط ومفتاح النشر العام';return}localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);connect()}
-function connect(){const defaultUrl='https://dgfkfjlduphyyguegglv.supabase.co';const defaultKey='sb_publishable_7GhAMXRCtAlATdS_O6gKJQ_H2PZE0sH';const u=String(localStorage.getItem('sun_url')||defaultUrl||'').trim().replace(/\/+$/,'');const k=localStorage.getItem('sun_key')||defaultKey;if(!u||!k)return;localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);$('url').value=u;$('key').value=k;sb=window.supabase.createClient(u,k,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.sb=sb;$('setup').classList.add('hidden');$('login').classList.remove('hidden');sb.auth.getSession().then(async({data})=>{if(data.session)await enterApp()})}
+function connect(){const defaultUrl='https://dgfkfjlduphyyguegglv.supabase.co';const defaultKey='sb_publishable_7GhAMXRCtAlATdS_O6gKJQ_H2PZE0sH';const u=String(localStorage.getItem('sun_url')||defaultUrl||'').trim().replace(/\/+$/,'');const k=localStorage.getItem('sun_key')||defaultKey;if(!u||!k)return;localStorage.setItem('sun_url',u);localStorage.setItem('sun_key',k);$('url').value=u;$('key').value=k;sb=window.supabase.createClient(u,k,{auth:{storage:window.sessionStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});window.sb=sb;$('setup').classList.add('hidden');$('login').classList.add('hidden');$('application')?.classList.add('hidden');$('topuser')?.classList.add('hidden');$('loginmsg').textContent='جارٍ استعادة جلسة الدخول...';sb.auth.getSession().then(async({data,error})=>{if(error)throw error;if(data?.session){await enterApp()}else{$('login').classList.remove('hidden');$('loginmsg').textContent=''}}).catch(err=>{console.warn('Sunshine session restore failed:',err);$('login').classList.remove('hidden');$('loginmsg').textContent='تعذر استعادة الجلسة تلقائيًا. سجّل الدخول مرة أخرى.';$('loginmsg').className='msg error';})}
 function chooseLoginType(type){
  $('loginType').value=type;
  document.querySelectorAll('[data-account-choice]').forEach(b=>b.classList.toggle('selected',b.dataset.accountChoice===type));
@@ -1144,7 +1144,7 @@ async function enterApp(){
  $('shipmentBell')?.classList.toggle('hidden',role!=='admin');
  document.querySelectorAll('[data-admin="1"]').forEach(b=>b.classList.toggle('hidden',role!=='admin'));
  document.querySelectorAll('[data-cost-only]').forEach(n=>n.classList.toggle('hidden',role!=='admin'));
- await loadWarehouses();await loadSalesReps();const {data:{session:activeSession}}=await sb.auth.getSession();if(!activeSession)return;await loadMyProfileHeader();await sunshineStartPresence();await loadCustomers();await loadItems();
+ await Promise.all([loadWarehouses(),loadSalesReps()]);const {data:{session:activeSession}}=await sb.auth.getSession();if(!activeSession)return;await Promise.all([loadMyProfileHeader(),sunshineStartPresence(),loadCustomers(),loadItems()]);
  const isRep=!!currentSalesRep;
  $('who').textContent=user.email||'';$('topProfileRole').textContent=role==='admin'?'مدير النظام':isRep?'مندوب مبيعات':'موظف الشركة';
  applyAccountNavigation(isRep);
@@ -1156,6 +1156,15 @@ async function enterApp(){
  if(role==='admin'){await loadShipments();loadUsdEgpRate();if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard()}
  else{$('adminProfitDashboard')?.classList.add('hidden')}
 }
+// Single-flight guard: refresh/session restoration and login must never initialize two accounts at once.
+const sunshineEnterAppOriginal=enterApp;
+let sunshineEnterAppInFlight=null;
+enterApp=async function(){
+  if(sunshineEnterAppInFlight)return await sunshineEnterAppInFlight;
+  sunshineEnterAppInFlight=(async()=>await sunshineEnterAppOriginal.apply(this,arguments))();
+  try{return await sunshineEnterAppInFlight;}
+  finally{sunshineEnterAppInFlight=null;}
+};
 function applyAccountNavigation(isRep){
  // Rebuild navigation visibility from the authenticated account on every login/refresh.
  // First clear stale visibility left by a previous account/session, then apply role rules.

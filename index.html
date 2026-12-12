@@ -995,37 +995,7 @@ function printRepCustomerStatement(){
  w.document.open();w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب عميل</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Tahoma,Arial,sans-serif;color:#111;padding:12px}#repCustomerStatementLogo{width:115px;height:85px;object-fit:contain;display:block!important}h3,h4{text-align:center}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #777;padding:8px;text-align:right}.finance-stats{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.finance-stat{border:1px solid #aaa;padding:9px;min-width:150px;flex:1}.finance-stat b,.finance-stat strong{display:block;margin-bottom:5px}</style></head><body>${source.innerHTML}
 
 
-<script>
-// Manager-only correction UI. Authorization is enforced again inside the Supabase RPC.
-window.adminEditLedgerAmount = async function(tableName, rowId) {
-  if (typeof role === 'undefined' || role !== 'admin') { alert('تعديل مبالغ الحركات متاح للمدير فقط.'); return; }
-  if (!window.sb || !['account_transactions','customer_transactions','sales_rep_transactions','supplier_ledger'].includes(tableName)) { alert('نوع الحركة غير مدعوم.'); return; }
-  const currentText = prompt('اكتب المبلغ الصحيح للحركة.');
-  if (currentText === null) return;
-  const amount = Number(String(currentText).replace(/,/g,''));
-  if (!Number.isFinite(amount) || amount <= 0) { alert('أدخل مبلغًا صحيحًا أكبر من صفر.'); return; }
-  if (!confirm('تأكيد تعديل مبلغ الحركة رقم ' + rowId + ' إلى ' + amount.toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' جنيه؟')) return;
-  try {
-    const {data,error} = await sb.rpc('admin_edit_ledger_amount', {
-      p_table: tableName,
-      p_id: Number(rowId),
-      p_amount: amount
-    });
-    if (error) throw error;
-    if (!data || data.success !== true) throw new Error('لم تؤكد قاعدة البيانات نجاح التعديل.');
-    alert('تم تعديل مبلغ الحركة بنجاح. سيتم إعادة تحميل كشف الحساب.');
-    if (tableName === 'customer_transactions' && typeof window.loadCustomerStatement === 'function') await window.loadCustomerStatement();
-    else if (tableName === 'sales_rep_transactions' && typeof window.loadSalesRepStatement === 'function') await window.loadSalesRepStatement();
-    else if (tableName === 'supplier_ledger' && typeof window.purchaseLoadLedger === 'function') await window.purchaseLoadLedger();
-    else if (tableName === 'account_transactions') {
-      if (typeof window.refreshFinancePage === 'function') await window.refreshFinancePage();
-      if (typeof window.loadBankStatement === 'function') window.loadBankStatement();
-    }
-  } catch (e) {
-    alert('تعذر تعديل المبلغ: ' + (e?.message || e));
-  }
-};
-</script>
+
 
 </body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
 }
@@ -5179,5 +5149,36 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
   new MutationObserver(apply).observe(document.documentElement,{childList:true,subtree:true});
 })();
+</script>
+<script>
+// Manager-only correction UI. Authorization is enforced again inside the Supabase RPC.
+window.adminEditLedgerAmount = async function(tableName, rowId) {
+  if (typeof role === 'undefined' || role !== 'admin') { alert('تعديل مبالغ الحركات متاح للمدير فقط.'); return; }
+  if (!window.sb || !['account_transactions','customer_transactions','sales_rep_transactions','supplier_ledger'].includes(tableName)) { alert('نوع الحركة غير مدعوم.'); return; }
+  const currentText = prompt('اكتب المبلغ الصحيح للحركة.');
+  if (currentText === null) return;
+  const amount = Number(String(currentText).replace(/,/g,''));
+  if (!Number.isFinite(amount) || amount <= 0) { alert('أدخل مبلغًا صحيحًا أكبر من صفر.'); return; }
+  if (!confirm('تأكيد تعديل مبلغ الحركة رقم ' + rowId + ' إلى ' + amount.toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' جنيه؟')) return;
+  try {
+    const {data,error} = await sb.rpc('admin_edit_ledger_amount', {
+      p_table: tableName,
+      p_id: Number(rowId),
+      p_amount: amount
+    });
+    if (error) throw error;
+    if (!data || data.success !== true) throw new Error('لم تؤكد قاعدة البيانات نجاح التعديل.');
+    alert('تم تعديل مبلغ الحركة بنجاح. سيتم إعادة تحميل كشف الحساب.');
+    if (tableName === 'customer_transactions' && typeof window.loadCustomerStatement === 'function') await window.loadCustomerStatement();
+    else if (tableName === 'sales_rep_transactions' && typeof window.loadSalesRepStatement === 'function') await window.loadSalesRepStatement();
+    else if (tableName === 'supplier_ledger' && typeof window.purchaseLoadLedger === 'function') await window.purchaseLoadLedger();
+    else if (tableName === 'account_transactions') {
+      if (typeof window.refreshFinancePage === 'function') await window.refreshFinancePage();
+      if (typeof window.loadBankStatement === 'function') window.loadBankStatement();
+    }
+  } catch (e) {
+    alert('تعذر تعديل المبلغ: ' + (e?.message || e));
+  }
+};
 </script>
 </body></html>

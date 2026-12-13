@@ -1323,11 +1323,25 @@ function cancelItemEdit(){editingItemId=null;['iname','isku','icode','iunit','ip
 async function deleteItem(id){
  if(role!=='admin'){alert('الحذف النهائي متاح للمدير فقط');return}
  const x=itemsCache.find(v=>String(v.id)===String(id));if(!x)return;
- if(!confirm('حذف نهائي للصنف «'+x.name+'»؟ لن تسمح قاعدة البيانات بالحذف إذا وُجد رصيد أو فاتورة أو حركة مرتبطة.'))return;
- const {data,error}=await sb.rpc('sunshine_delete_item_if_unused',{p_item_id:Number(id)});
- if(error){msg('itemmsg','تعذر الحذف النهائي: '+error.message,false);return}
- if(!data||data.success!==true){msg('itemmsg',data?.message||'لم يتم حذف الصنف',false);return}
- msg('itemmsg','تم حذف الصنف نهائيًا لأنه لا توجد أرصدة أو ارتباطات تاريخية.',true);await loadItems();
+ const confirmed=confirm(
+  'تأكيد الحذف النهائي للصنف «'+x.name+'»؟\\n\\n'+
+  'سيتم حذف الصنف وحركات المخزون وأرصدته من المخازن فقط.\\n'+
+  'ستظل فواتير البيع والشراء وطلبات المرتجعات وكشوف الحسابات محفوظة، مع الاحتفاظ ببيانات الصنف داخل تفاصيل الفواتير التاريخية.\\n\\n'+
+  'لا يمكن التراجع عن هذه العملية.'
+ );
+ if(!confirmed)return;
+ try{
+  const {data,error}=await sb.rpc('admin_permanently_delete_item',{p_item_id:Number(id)});
+  if(error)throw error;
+  if(!data||data.success!==true)throw new Error(data?.message||'لم يتم حذف الصنف');
+  msg('itemmsg',
+   'تم حذف الصنف «'+(data.item_name||x.name)+'» نهائيًا. الفواتير وكشوف الحسابات محفوظة. تم فصل '+
+   Number(data.detached_sales_lines||0)+' بند بيع و'+Number(data.detached_purchase_lines||0)+
+   ' بند شراء من الصنف مع الاحتفاظ ببياناته التاريخية.',true);
+  await loadItems();
+ }catch(error){
+  msg('itemmsg','تعذر الحذف النهائي: '+(error?.message||String(error)),false);
+ }
 }
 async function setItemArchive(id,archive){
  if(role!=='admin'){alert('أرشفة الأصناف متاحة للمدير فقط');return}

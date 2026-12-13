@@ -644,7 +644,7 @@ function toggleSunshinePassword(button){
 <div><label>الكمية المرتجعة</label><input id="returnQty" type="number" min="0.001" step="0.001"></div>
 <div><label>سبب المرتجع</label><input id="returnReason" placeholder="اكتب سبب المرتجع"></div>
 </div><div class="invoice-actions"><button type="button" onclick="returnSubmitRequest()">إرسال طلب للمدير</button><button type="button" class="secondary" onclick="returnLoadSales()">تحديث الفواتير</button></div><p id="returnMsg" class="msg"></p></div>
-<div class="finance-section" id="salesReturnRequestsPanel"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><h4>طلبات المرتجعات</h4><div class="invoice-actions" id="salesReturnListActions"><button type="button" id="salesReturnClearBtn" style="background:#b42318" onclick="clearSalesReturnList()">مسح سجلات القائمة</button><button type="button" id="salesReturnPrintBtn" class="secondary" onclick="printSalesReturnList()">طباعة القائمة</button></div></div><div class="scroll"><table id="salesReturnListTable"><thead><tr><th>التاريخ</th><th>الفاتورة</th><th>الصنف</th><th>الكمية</th><th>قيمة المرتجع</th><th>حالة الطلب</th><th>حالة رصيد العميل</th><th>الإجراء</th></tr></thead><tbody id="returnRows"><tr><td colspan="8">جارٍ التحميل...</td></tr></tbody></table></div></div>
+<div class="finance-section" id="salesReturnRequestsPanel"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><h4>طلبات المرتجعات</h4><div class="invoice-actions" id="salesReturnListActions"><button type="button" id="salesReturnClearBtn" style="background:#b42318" onclick="clearSalesReturnList()">مسح القائمة من العرض</button><button type="button" id="salesReturnPrintBtn" class="secondary" onclick="printSalesReturnList()">طباعة القائمة</button></div></div><div class="scroll"><table id="salesReturnListTable"><thead><tr><th>التاريخ</th><th>الفاتورة</th><th>الصنف</th><th>الكمية</th><th>قيمة المرتجع</th><th>حالة الطلب</th><th>حالة رصيد العميل</th><th>الإجراء</th></tr></thead><tbody id="returnRows"><tr><td colspan="8">جارٍ التحميل...</td></tr></tbody></table></div></div>
 <p class="muted">ملاحظة: تنفيذ التسوية المالية يتطلب تشغيل تحديث SQL الخاص بالمرتجعات في Supabase أولًا. قيمة المرتجع تُسجل كرصيد دائن للعميل ولا تُصرف نقدًا من الخزينة تلقائيًا.</p>
 </div><div id="placeholder" class="card hidden"><h3 id="placeholderTitle"></h3><p class="muted">هذه الوحدة في مرحلة التوصيل بقاعدة البيانات.</p></div></main></div></section></div>
 <script>
@@ -3421,29 +3421,29 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
  window.sunshineHrPrint=function(){const rows=window.sunshineHrData||[];const fmt=v=>v?new Date(v).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'}):'—';const body=rows.map(x=>{const has=x.location_latitude!==null&&x.location_latitude!==undefined&&x.location_longitude!==null&&x.location_longitude!==undefined;const map=has?`<a href="https://www.google.com/maps?q=${encodeURIComponent(x.location_latitude+','+x.location_longitude)}">فتح الموقع</a>`:'لم يُسجل';return `<tr><td>${esc(x.employee_name)}</td><td>${esc(x.work_date)}</td><td>${esc(fmt(x.check_in))}</td><td>${esc(fmt(x.check_out))}</td><td>${map}</td><td>${has&&x.location_accuracy_m!==null?esc(Math.round(Number(x.location_accuracy_m))+' متر'):'—'}</td></tr>`}).join('');const w=window.open('','_blank','width=1000,height=750');if(!w){alert('اسمح بفتح النوافذ المنبثقة لطباعة التقرير');return}w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير حضور الموظفين - صن شاين</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#222}h2,p{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border:1px solid #777;padding:10px;text-align:center}th{background:#eee}</style></head><body><h2>صن شاين للاستيراد والتصدير</h2><h2>تقرير حضور وانصراف الموظفين</h2><p>تاريخ استخراج التقرير: ${esc(new Date().toLocaleString('ar-EG',{timeZone:'Africa/Cairo'}))}</p><table><thead><tr><th>الموظف</th><th>التاريخ</th><th>وقت الحضور</th><th>وقت الانصراف</th><th>الموقع الجغرافي</th><th>دقة الموقع</th></tr></thead><tbody>${body||'<tr><td colspan="6">لا توجد سجلات</td></tr>'}</tbody></table><script>window.onload=()=>window.print()<\/script>
 </body></html>`);w.document.close()};
  window.sunshineHrClearAttendance=async function(){
-   if(role!=='admin'){alert('مسح سجل الحضور متاح للمدير فقط.');return}
+   if(role!=='admin'){alert('إخفاء سجل الحضور متاح للمدير فقط.');return}
    const rows=window.sunshineHrData||[];
    if(!rows.length){alert('قائمة الحضور فارغة بالفعل أو لم يتم تحديثها. اضغط تحديث السجل أولاً.');return}
-   const ok=confirm('تحذير: سيتم حذف جميع سجلات الحضور والانصراف والمواقع الجغرافية نهائيًا من قاعدة البيانات. لا يمكن التراجع عن هذا الإجراء. هل تريد المتابعة؟');
+   const ok=confirm('سيتم إخفاء سجلات الحضور والانصراف الحالية من القائمة فقط، مع الاحتفاظ بها في قاعدة البيانات وعدم حذفها. هل تريد المتابعة؟');
    if(!ok)return;
    const msg=$hr('hrMsg');
    const btn=document.querySelector('button[onclick="sunshineHrClearAttendance()"]');
-   if(btn){btn.disabled=true;btn.textContent='جارٍ المسح...'}
-   if(msg){msg.textContent='جارٍ مسح سجل الحضور من قاعدة البيانات...';msg.className='msg'}
+   if(btn){btn.disabled=true;btn.textContent='جارٍ الإخفاء...'}
+   if(msg){msg.textContent='جارٍ إخفاء سجل الحضور من القائمة...';msg.className='msg'}
    try{
      if(!sb)throw new Error('اتصال قاعدة البيانات غير متاح. أعد تسجيل الدخول.');
      const {data,error}=await sb.rpc('hr_admin_clear_attendance');
      if(error)throw error;
      if(data&&data.success===false)throw new Error(data.message||'رفضت قاعدة البيانات عملية المسح.');
-     const deleted=Number(data?.deleted_count||0);
-     if(msg){msg.textContent=deleted>0?`تم مسح ${deleted} سجل حضور وانصراف بنجاح.`:'تم تنفيذ أمر المسح، لكن قاعدة البيانات لم تُرجع عدد سجلات محذوفة.';msg.className='msg '+(deleted>0?'ok':'error')}
-     alert(deleted>0?`تم مسح ${deleted} سجل بنجاح.`:'تم تنفيذ الأمر دون سجلات محذوفة.');
+     const deleted=Number(data?.hidden_count??data?.deleted_count??0);
+     if(msg){msg.textContent=deleted>0?`تم إخفاء ${deleted} سجل حضور وانصراف من القائمة، مع الاحتفاظ بالبيانات.`:'تم تنفيذ الإخفاء، لكن قاعدة البيانات لم تُرجع عدد السجلات.';msg.className='msg '+(deleted>0?'ok':'error')}
+     alert(deleted>0?`تم إخفاء ${deleted} سجل من القائمة مع الاحتفاظ بالبيانات.`:'تم تنفيذ الإخفاء دون سجلات جديدة.');
      await sunshineHrLoad();
    }catch(e){
      const detail=e?.message||String(e);
-     if(msg){msg.textContent='فشل مسح القائمة: '+detail+' — شغّل كود إصلاح زر المسح في Supabase SQL Editor.';msg.className='msg error'}
-     alert('لم يتم مسح القائمة. سبب الخطأ من قاعدة البيانات:\n'+detail+'\n\nشغّل كود إصلاح زر المسح المرفق ثم أعد المحاولة.');
-   }finally{if(btn){btn.disabled=false;btn.textContent='مسح القائمة'}}
+     if(msg){msg.textContent='فشل إخفاء القائمة: '+detail+' — شغّل كود إصلاح زر المسح في Supabase SQL Editor.';msg.className='msg error'}
+     alert('لم يتم إخفاء القائمة. سبب الخطأ من قاعدة البيانات:\n'+detail+'\n\nشغّل كود إصلاح زر المسح المرفق ثم أعد المحاولة.');
+   }finally{if(btn){btn.disabled=false;btn.textContent='مسح القائمة من العرض'}}
  };
  window.openPage=function(id,btn){if(id!=='hr')return previousOpenPage.call(this,id,btn);if(!sb){alert('اتصال قاعدة البيانات غير متاح');return}if(btn){document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));btn.classList.add('active')}['dashboard','items','shipments','sales','customers'].forEach(x=>$hr(x)?.classList.add('hidden'));$hr('pageTitle').textContent='شؤون الموظفين';$hr('placeholder').classList.remove('hidden');$hr('placeholder').classList.add('finance-page');$hr('placeholder').innerHTML=page();sunshineHrLoad();if(role==='admin')sunshineHrLoadEmployees()};
 })();
@@ -3933,7 +3933,7 @@ async function repReturnSubmit(){
 }
 async function repReturnLoadRequests(){
  const host=$('repReturnRows');if(!host||!sb)return;host.innerHTML='<tr><td colspan="9">جارٍ تحميل الطلبات...</td></tr>';
- let q=sb.from('sale_return_requests').select('id,sale_id,sale_item_id,quantity,reason,status,created_at,invoice_number,item_name,return_type,sales_rep_id,return_warehouse_id,target_warehouse_id,customer_id').order('created_at',{ascending:false}).limit(300);
+ let q=sb.from('sale_return_requests').select('id,sale_id,sale_item_id,quantity,reason,status,created_at,invoice_number,item_name,return_type,sales_rep_id,return_warehouse_id,target_warehouse_id,customer_id').eq('hidden_from_view',false).order('created_at',{ascending:false}).limit(300);
  if(currentSalesRep)q=q.eq('sales_rep_id',currentSalesRep.id);
  const {data,error}=await q;if(error){host.innerHTML=`<tr><td colspan="9">تعذر تحميل الطلبات: ${esc(error.message)}</td></tr>`;return;}
  const whIds=[...new Set((data||[]).flatMap(r=>[r.return_warehouse_id,r.target_warehouse_id]).filter(Boolean))];let whMap=new Map();
@@ -4086,7 +4086,7 @@ async function returnSubmitRequest(){
 }
 async function returnLoadRequests(){
  const host=$('returnRows');if(!host||!sb)return;host.innerHTML='<tr><td colspan="7">جارٍ التحميل...</td></tr>';
- const {data,error}=await sb.from('sale_return_requests').select('id,sale_id,sale_item_id,item_id,return_type,sales_rep_id,return_warehouse_id,target_warehouse_id,customer_id,quantity,reason,status,created_at,invoice_number,item_name,return_amount,financial_status,financial_posted_at').is('return_type',null).order('created_at',{ascending:false}).limit(500);
+ const {data,error}=await sb.from('sale_return_requests').select('id,sale_id,sale_item_id,item_id,return_type,sales_rep_id,return_warehouse_id,target_warehouse_id,customer_id,quantity,reason,status,created_at,invoice_number,item_name,return_amount,financial_status,financial_posted_at').eq('hidden_from_view',false).is('return_type',null).order('created_at',{ascending:false}).limit(500);
  if(error){host.innerHTML=`<tr><td colspan="8">${esc(error.message)}</td></tr>`;return;}
  host.innerHTML=(data||[]).map(r=>{const fin=r.financial_status==='posted'?'تمت إضافة القيمة لرصيد العميل':r.status==='approved'?'بانتظار الترحيل المالي':r.status==='rejected'?'—':'لم يُرحّل بعد';return `<tr><td>${new Date(r.created_at).toLocaleString('ar-EG')}</td><td>${esc(r.invoice_number||r.sale_id)}</td><td>${esc(r.item_name||'')}</td><td>${Number(r.quantity).toLocaleString('ar-EG')}</td><td>${Number(r.return_amount||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})} ج.م</td><td>${r.status==='pending'?'بانتظار المدير':r.status==='approved'?'معتمد': 'مرفوض'}</td><td>${fin}</td><td>${role==='admin'&&r.status==='pending'?`<button type="button" onclick="returnApprove('${r.id}')">اعتماد المرتجع</button> <button type="button" class="secondary" onclick="returnReject('${r.id}')">رفض</button>`:'—'}</td></tr>`}).join('')||'<tr><td colspan="8">لا توجد طلبات مرتجعات.</td></tr>';
 }
@@ -4686,7 +4686,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 
   window.repReturnClearList = async function(){
     if(getRole() !== 'admin'){
-      alert('مسح طلبات مرتجعات عهدة المندوب متاح للمدير فقط.');
+      alert('إخفاء طلبات مرتجعات عهدة المندوب متاح للمدير فقط.');
       return;
     }
     const client = getClient();
@@ -4695,39 +4695,39 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
       return;
     }
     const confirmed = confirm(
-      'هل تريد مسح جميع طلبات مرتجعات عهدة المندوب من القائمة؟\\n\\n' +
-      'سيتم حذف سجلات طلبات المندوب فقط (التي لها نوع مرتجع).\\n' +
-      'لن يتم حذف طلبات مرتجعات المبيعات العادية، ولن يتم عكس أو حذف فواتير البيع أو حركات المخزون أو كشوف الحساب.'
+      'هل تريد إخفاء جميع طلبات مرتجعات عهدة المندوب من القائمة؟\\n\\n' +
+      'سيتم إخفاؤها من العرض فقط مع الاحتفاظ بها في قاعدة البيانات.\\n' +
+      'لن تتغير فواتير البيع أو حركات المخزون أو كشوف الحساب أو الأرصدة.'
     );
     if(!confirmed) return;
 
     const buttons = document.querySelectorAll('#repReturnClearListBtn');
-    buttons.forEach(b => { b.disabled = true; b.textContent = 'جارٍ المسح...'; });
+    buttons.forEach(b => { b.disabled = true; b.textContent = 'جارٍ الإخفاء...'; });
 
     try {
-      // Deletion is performed only by a SECURITY DEFINER RPC that verifies
+      // Display-only hiding is performed by a SECURITY DEFINER RPC that verifies
       // the authenticated user's admin role in public.user_roles.
       const { data: result, error: deleteError } = await client.rpc('sunshine_admin_clear_rep_return_requests');
       if(deleteError) throw deleteError;
       if(!result || result.success !== true) {
         throw new Error(result?.message || 'لم تؤكد قاعدة البيانات نجاح المسح.');
       }
-      const deletedCount = Number(result.deleted_count || 0);
+      const deletedCount = Number(result.hidden_count ?? result.deleted_count ?? 0);
       if(deletedCount === 0){
         alert('قائمة طلبات مرتجعات عهدة المندوب فارغة بالفعل.');
       } else {
-        alert('تم مسح ' + deletedCount + ' طلب من قائمة مرتجعات عهدة المندوب بنجاح.');
+        alert('تم إخفاء ' + deletedCount + ' طلب من قائمة مرتجعات عهدة المندوب مع الاحتفاظ بالبيانات والأرصدة.');
       }
 
       if(typeof window.repReturnLoadRequests === 'function') await window.repReturnLoadRequests();
       if(typeof window.returnLoadRequests === 'function') await window.returnLoadRequests();
     } catch(err) {
-      alert('تعذر مسح القائمة من Supabase: ' + (err && err.message ? err.message : String(err)) +
+      alert('تعذر إخفاء القائمة من Supabase: ' + (err && err.message ? err.message : String(err)) +
         '\\n\\nلم يتم إجراء أي حذف جزئي مقصود. راجع صلاحيات المدير وسياسات RLS.');
     } finally {
       document.querySelectorAll('#repReturnClearListBtn').forEach(b => {
         b.disabled = false;
-        b.textContent = 'مسح قائمة الطلبات';
+        b.textContent = 'مسح القائمة من العرض';
       });
     }
   };
@@ -4740,7 +4740,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
       button = document.createElement('button');
       button.id = 'repReturnClearListBtn';
       button.type = 'button';
-      button.textContent = 'مسح قائمة الطلبات';
+      button.textContent = 'مسح القائمة من العرض';
       button.style.cssText = 'background:#a31632;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;margin:8px 0 12px';
       button.addEventListener('click', window.repReturnClearList);
       const heading = section.querySelector('h4');
@@ -4777,7 +4777,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 
   window.clearSalesReturnList = async function(){
     if(!isAdmin()){
-      alert('مسح سجلات مرتجعات المبيعات متاح للمدير فقط.');
+      alert('إخفاء سجلات مرتجعات المبيعات متاح للمدير فقط.');
       return;
     }
     if(!window.sb && typeof sb === 'undefined'){
@@ -4786,14 +4786,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
     }
     const client = (typeof sb !== 'undefined' && sb) ? sb : window.sb;
     const ok = window.confirm(
-      'تأكيد مسح جميع سجلات قائمة مرتجعات المبيعات؟\\n\\n' +
-      'سيتم حذف طلبات مرتجعات المبيعات فقط.\\n' +
-      'لن يتم حذف مرتجعات عهدة المندوب، ولن تُحذف فواتير البيع أو حركات المخزون أو مبالغ كشف حساب العميل.'
+      'تأكيد إخفاء جميع سجلات قائمة مرتجعات المبيعات؟\\n\\n' +
+      'سيتم إخفاء الطلبات من القائمة فقط مع الاحتفاظ بها في قاعدة البيانات.\\n' +
+      'لن تتغير فواتير البيع أو حركات المخزون أو مبالغ كشف حساب العميل أو الأرصدة.'
     );
     if(!ok) return;
 
     const btn = document.getElementById('salesReturnClearBtn');
-    if(btn){ btn.disabled = true; btn.textContent = 'جارٍ المسح...'; }
+    if(btn){ btn.disabled = true; btn.textContent = 'جارٍ الإخفاء...'; }
 
     try {
       const { data, error } = await client.rpc('sunshine_admin_clear_sales_return_requests');
@@ -4805,13 +4805,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
       if(typeof window.returnLoadRequests === 'function'){
         await window.returnLoadRequests();
       }
-      alert('تم مسح ' + Number(data.deleted_count || 0) +
-        ' سجل من قائمة مرتجعات المبيعات بنجاح. لم يتم حذف مبالغ كشف حساب العملاء أو حركات المخزون.');
+      alert('تم إخفاء ' + Number(data.hidden_count ?? data.deleted_count ?? 0) +
+        ' سجل من قائمة مرتجعات المبيعات. تم الاحتفاظ بالبيانات ولم تتغير الأرصدة.');
     } catch(e) {
       alert('لم يتم مسح القائمة.\\n' + (e && e.message ? e.message : String(e)) +
         '\\n\\nتحقق من تنفيذ ملف SQL المرفق في Supabase ومن تسجيل الدخول بحساب المدير.');
     } finally {
-      if(btn){ btn.disabled = false; btn.textContent = 'مسح سجلات القائمة'; }
+      if(btn){ btn.disabled = false; btn.textContent = 'مسح القائمة من العرض'; }
       refreshButtons();
     }
   };

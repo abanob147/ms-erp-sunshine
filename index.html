@@ -2311,11 +2311,11 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
   };
   if(!document.getElementById('sunshine-check-collected-style')){const st=document.createElement('style');st.id='sunshine-check-collected-style';st.textContent='.sunshine-check-collected-btn{background:#168b55!important;color:#fff!important;border:0!important;border-radius:9px!important;padding:10px 14px!important;font-weight:800!important;font-size:14px!important;white-space:nowrap;box-shadow:0 3px 9px rgba(22,139,85,.22);cursor:pointer}.sunshine-check-collected-btn:hover{background:#0f7546!important;transform:translateY(-1px)}.sunshine-check-status-collected{display:inline-block;background:#e5f7ed;color:#087443;border:1px solid #a8e4c2;border-radius:20px;padding:5px 10px;font-weight:800}.sunshine-check-status-pending{display:inline-block;background:#fff5e5;color:#925900;border:1px solid #f3d49b;border-radius:20px;padding:5px 10px;font-weight:700}';document.head.appendChild(st)}
   function checkTableRows(){
-    const canCollect=role==='admin'||role==='employee';
+    const canCollect=role==='admin';
     return financeChecks.map(c=>{const collected=c.status==='collected';const collectButton=canCollect&&!collected?`<button type="button" class="sunshine-check-collected-btn" onclick="markCompanyCheckCollected('${String(c.id)}')">✓ تم التحصيل</button>`:'';return `<tr><td>${safe(c.check_number)}</td><td>${safe(c.bank_name||'')}</td><td>${safe(c.drawer_name||'')}</td><td>${safe(financeCustomers.find(x=>String(x.id)===String(c.customer_id))?.name||'—')}</td><td>${money(c.amount)}</td><td>${safe(c.issue_date||'')}</td><td>${safe(c.collection_date||'')}</td><td><span class="${collected?'sunshine-check-status-collected':'sunshine-check-status-pending'}">${collected?'تم التحصيل':'لم يتم التحصيل'}</span></td><td>${c.image_data?`<button type="button" class="secondary" onclick="showCheckImage('${String(c.id)}')">عرض الصورة</button>`:'لا توجد'}</td><td>${collectButton} <button type="button" style="background:#168b55" onclick="sendCheckReminderWhatsApp('${String(c.id)}')">تذكير واتساب</button>${role==='admin'?` <button type="button" class="secondary" onclick="editCompanyCheck('${String(c.id)}')">تعديل</button> <button type="button" style="background:#a11" onclick="deleteCompanyCheck('${String(c.id)}')">حذف</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="10">لا توجد شيكات مسجلة.</td></tr>';
   }
   window.markCompanyCheckCollected=async function(id){
-    if(role!=='admin'&&role!=='employee'){alert('تسجيل تحصيل الشيك متاح للمدير والموظف فقط.');return}
+    if(role!=='admin'){alert('اعتماد تحصيل الشيك متاح للمدير فقط.');return}
     const check=financeChecks.find(c=>String(c.id)===String(id));if(!check){alert('لم يتم العثور على الشيك. حدّث القائمة وحاول مرة أخرى.');return}
     if(check.status==='collected'){alert('هذا الشيك مسجل بالفعل بأنه تم تحصيله.');return}
     if(!confirm('تأكيد تحصيل الشيك رقم '+(check.check_number||id)+'؟'))return;
@@ -2346,7 +2346,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
         <div><label>قيمة الشيك بالجنيه المصري</label><input id="checkAmount" type="number" min="0.01" step="0.01"></div>
         <div><label>تاريخ إصدار الشيك</label><input id="checkIssueDate" type="date" value="${today()}"></div>
         <div><label>موعد التحصيل</label><input id="checkCollectionDate" type="date"></div>
-        <div><label>حالة الشيك</label><select id="checkStatus"><option value="pending">لم يتم التحصيل</option><option value="collected">تم التحصيل</option></select></div>
+        <div><label>حالة الشيك</label><select id="checkStatus"><option value="pending">لم يتم التحصيل</option>${role==='admin'?'<option value="collected">تم التحصيل</option>':''}</select></div>
         <div><label>صورة الشيك</label><input id="checkImage" type="file" accept="image/*,.jfif,.jpg,.jpeg,.png,.webp"><small class="muted">صورة بحد أقصى 2 ميجابايت.</small></div>
         <div style="grid-column:1/-1"><label>بيانات / ملاحظات الشيك</label><textarea id="checkNotes" rows="2" style="width:100%;padding:10px;border:1px solid #d9d5df;border-radius:8px"></textarea></div>
       </div><div class="finance-actions"><button type="button" onclick="saveCompanyCheck()">حفظ الشيك</button><button type="button" class="secondary" onclick="resetCheckForm()">تفريغ الحقول</button></div><p id="checkMsg" class="msg"></p></div>
@@ -2726,7 +2726,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     if(file){try{financeMsg('checkMsg','جارٍ تجهيز صورة الشيك...',true);imageData=await readCheckImage(file)}
       catch(e){financeMsg('checkMsg',e.message,false);return}}
     const customerId=el('checkCustomer')?.value||null;
-    const row={check_number:number,bank_name:bank,drawer_name:drawer||null,customer_id:customerId,amount,issue_date:issue||null,collection_date:collection,notes:el('checkNotes').value.trim()||null,status:el('checkStatus').value};
+    const row={check_number:number,bank_name:bank,drawer_name:drawer||null,customer_id:customerId,amount,issue_date:issue||null,collection_date:collection,notes:el('checkNotes').value.trim()||null,status:role==='admin'?el('checkStatus').value:'pending'};
     if(imageData)row.image_data=imageData;
     let result;
     if(editingCheckId!==null)result=await sb.from('company_checks').update(row).eq('id',editingCheckId);

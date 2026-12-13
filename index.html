@@ -5248,4 +5248,84 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
   }
 };
 </script>
+
+<style id="sunshine-global-autocomplete-style">
+.sunshine-autocomplete-wrap{position:relative!important;width:100%;min-width:0}
+.sunshine-autocomplete-list{position:absolute;top:calc(100% + 4px);right:0;left:0;z-index:1000000;max-height:270px;overflow:auto;background:#fff;border:1px solid #d7cbd1;border-radius:10px;box-shadow:0 10px 28px rgba(25,20,30,.16);padding:4px;display:none;text-align:right;direction:rtl}
+.sunshine-autocomplete-list.show{display:block}
+.sunshine-autocomplete-option{display:block;width:100%;padding:10px 12px;border:0;border-bottom:1px solid #f0e9ed;border-radius:7px;background:#fff;color:#25212a;text-align:right;font:inherit;cursor:pointer;line-height:1.5}
+.sunshine-autocomplete-option:last-child{border-bottom:0}
+.sunshine-autocomplete-option:hover,.sunshine-autocomplete-option:focus{background:#fff0f6;outline:0;color:#a90d58}
+.sunshine-autocomplete-empty{padding:11px;color:#8a536d;font-size:13px}
+</style>
+<script id="sunshine-global-autocomplete-v1">
+(function(){
+ 'use strict';
+ const mapping={
+  finCustomerSearch:'finCustomer',
+  statementCustomerSearch:'statementCustomer',
+  customerSearch:'customerSelect'
+ };
+ function norm(v){return String(v||'').toLocaleLowerCase('ar').normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').trim();}
+ function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ function selectFor(input){
+  const id=mapping[input.id]; if(id)return document.getElementById(id);
+  if(input.classList.contains('invoice-product-search'))return input.nextElementSibling?.matches('select')?input.nextElementSibling:null;
+  const inline=input.getAttribute('oninput')||'';
+  if(inline.includes('filterSalesSelect'))return input.nextElementSibling?.matches('select')?input.nextElementSibling:null;
+  return null;
+ }
+ function ensureList(input){
+  let wrap=input.parentElement;
+  if(!wrap?.classList.contains('sunshine-autocomplete-wrap')){
+   wrap=document.createElement('div');wrap.className='sunshine-autocomplete-wrap';
+   input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);
+  }
+  let list=wrap.querySelector('.sunshine-autocomplete-list');
+  if(!list){list=document.createElement('div');list.className='sunshine-autocomplete-list';list.setAttribute('role','listbox');wrap.appendChild(list);}
+  return list;
+ }
+ function closeList(list){if(list){list.classList.remove('show');list.innerHTML='';}}
+ function render(input){
+  const select=selectFor(input); if(!select)return;
+  const list=ensureList(input),q=norm(input.value);
+  const opts=Array.from(select.options).filter(o=>o.value!==''&&(!q||norm((o.dataset.search||'')+' '+o.textContent).includes(q)));
+  const limited=opts.slice(0,10);
+  if(!q){closeList(list);return;}
+  if(!limited.length){list.innerHTML='<div class="sunshine-autocomplete-empty">لا توجد نتائج مطابقة</div>';list.classList.add('show');return;}
+  list.innerHTML=limited.map((o,i)=>`<button type="button" class="sunshine-autocomplete-option" role="option" data-value="${esc(o.value)}" data-index="${i}">${esc(o.textContent.trim())}</button>`).join('');
+  list.classList.add('show');
+ }
+ function choose(input,value){
+  const select=selectFor(input);if(!select)return;
+  select.value=String(value);
+  Array.from(select.options).forEach(o=>o.hidden=false);
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+  const opt=select.options[select.selectedIndex];
+  if(input.id==='finCustomerSearch'||input.id==='statementCustomerSearch')input.value=opt?opt.textContent.trim():'';
+  else if(input.id==='customerSearch')input.value=opt?opt.textContent.trim():'';
+  else if(input.classList.contains('invoice-product-search'))input.value=opt?opt.textContent.trim():'';
+  closeList(input.parentElement?.querySelector('.sunshine-autocomplete-list'));
+ }
+ document.addEventListener('input',e=>{const input=e.target;if(input instanceof HTMLInputElement&&selectFor(input))render(input);});
+ document.addEventListener('click',e=>{
+  const option=e.target.closest('.sunshine-autocomplete-option');
+  if(option){const wrap=option.closest('.sunshine-autocomplete-wrap');const input=wrap?.querySelector('input');if(input){e.preventDefault();choose(input,option.dataset.value);}return;}
+  document.querySelectorAll('.sunshine-autocomplete-list.show').forEach(list=>{if(!list.parentElement?.contains(e.target))closeList(list);});
+ });
+ document.addEventListener('keydown',e=>{
+  const input=e.target;if(!(input instanceof HTMLInputElement)||!selectFor(input))return;
+  const list=input.parentElement?.querySelector('.sunshine-autocomplete-list');if(!list?.classList.contains('show'))return;
+  const buttons=Array.from(list.querySelectorAll('.sunshine-autocomplete-option'));
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();let i=buttons.indexOf(document.activeElement);i=e.key==='ArrowDown'?Math.min(i+1,buttons.length-1):Math.max(i-1,0);buttons[i]?.focus();
+  }else if(e.key==='Enter'&&document.activeElement.classList.contains('sunshine-autocomplete-option')){
+   e.preventDefault();document.activeElement.click();
+  }else if(e.key==='Escape')closeList(list);
+ });
+ // Re-open suggestions when a search input is focused after the page was rendered.
+ document.addEventListener('focusin',e=>{const input=e.target;if(input instanceof HTMLInputElement&&selectFor(input)&&input.value.trim())render(input);});
+})();
+</script>
+
 </body></html>

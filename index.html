@@ -1323,25 +1323,11 @@ function cancelItemEdit(){editingItemId=null;['iname','isku','icode','iunit','ip
 async function deleteItem(id){
  if(role!=='admin'){alert('الحذف النهائي متاح للمدير فقط');return}
  const x=itemsCache.find(v=>String(v.id)===String(id));if(!x)return;
- const confirmed=confirm(
-  'تأكيد الحذف النهائي للصنف «'+x.name+'»؟\\n\\n'+
-  'سيتم حذف الصنف وحركات المخزون وأرصدته من المخازن فقط.\\n'+
-  'ستظل فواتير البيع والشراء وطلبات المرتجعات وكشوف الحسابات محفوظة، مع الاحتفاظ ببيانات الصنف داخل تفاصيل الفواتير التاريخية.\\n\\n'+
-  'لا يمكن التراجع عن هذه العملية.'
- );
- if(!confirmed)return;
- try{
-  const {data,error}=await sb.rpc('admin_permanently_delete_item',{p_item_id:Number(id)});
-  if(error)throw error;
-  if(!data||data.success!==true)throw new Error(data?.message||'لم يتم حذف الصنف');
-  msg('itemmsg',
-   'تم حذف الصنف «'+(data.item_name||x.name)+'» نهائيًا. الفواتير وكشوف الحسابات محفوظة. تم فصل '+
-   Number(data.detached_sales_lines||0)+' بند بيع و'+Number(data.detached_purchase_lines||0)+
-   ' بند شراء من الصنف مع الاحتفاظ ببياناته التاريخية.',true);
-  await loadItems();
- }catch(error){
-  msg('itemmsg','تعذر الحذف النهائي: '+(error?.message||String(error)),false);
- }
+ if(!confirm('حذف نهائي للصنف «'+x.name+'»؟ لن تسمح قاعدة البيانات بالحذف إذا وُجد رصيد أو فاتورة أو حركة مرتبطة.'))return;
+ const {data,error}=await sb.rpc('sunshine_delete_item_if_unused',{p_item_id:Number(id)});
+ if(error){msg('itemmsg','تعذر الحذف النهائي: '+error.message,false);return}
+ if(!data||data.success!==true){msg('itemmsg',data?.message||'لم يتم حذف الصنف',false);return}
+ msg('itemmsg','تم حذف الصنف نهائيًا لأنه لا توجد أرصدة أو ارتباطات تاريخية.',true);await loadItems();
 }
 async function setItemArchive(id,archive){
  if(role!=='admin'){alert('أرشفة الأصناف متاحة للمدير فقط');return}
@@ -2300,7 +2286,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
       pageStart+=pageSize;
     }
     financeTx=allTransactions;financeLogTx=allTransactions.filter(t=>!t.hidden_from_financial_log);
-    const checks=await sb.from('company_checks').select('id,check_number,bank_name,drawer_name,customer_id,amount,issue_date,collection_date,notes,image_data,status,created_at').order('collection_date',{ascending:true});
+    const checks=await sb.from('company_checks').select('id,check_number,bank_name,drawer_name,customer_id,amount,issue_date,collection_date,notes,status,created_at').order('collection_date',{ascending:true});
     if(checks.error){financeChecks=[];console.warn('تعذر تحميل الشيكات:',checks.error.message)}
     else financeChecks=checks.data||[];
     renderCheckAlertBadge();
@@ -2334,7 +2320,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
   if(!document.getElementById('sunshine-check-collected-style')){const st=document.createElement('style');st.id='sunshine-check-collected-style';st.textContent='.sunshine-check-collected-btn{background:#168b55!important;color:#fff!important;border:0!important;border-radius:9px!important;padding:10px 14px!important;font-weight:800!important;font-size:14px!important;white-space:nowrap;box-shadow:0 3px 9px rgba(22,139,85,.22);cursor:pointer}.sunshine-check-collected-btn:hover{background:#0f7546!important;transform:translateY(-1px)}.sunshine-check-status-collected{display:inline-block;background:#e5f7ed;color:#087443;border:1px solid #a8e4c2;border-radius:20px;padding:5px 10px;font-weight:800}.sunshine-check-status-pending{display:inline-block;background:#fff5e5;color:#925900;border:1px solid #f3d49b;border-radius:20px;padding:5px 10px;font-weight:700}';document.head.appendChild(st)}
   function checkTableRows(){
     const canCollect=role==='admin';
-    return financeChecks.map(c=>{const collected=c.status==='collected';const collectButton=canCollect&&!collected?`<button type="button" class="sunshine-check-collected-btn" onclick="markCompanyCheckCollected('${String(c.id)}')">✓ تم التحصيل</button>`:'';return `<tr><td>${safe(c.check_number)}</td><td>${safe(c.bank_name||'')}</td><td>${safe(c.drawer_name||'')}</td><td>${safe(financeCustomers.find(x=>String(x.id)===String(c.customer_id))?.name||'—')}</td><td>${money(c.amount)}</td><td>${safe(c.issue_date||'')}</td><td>${safe(c.collection_date||'')}</td><td><span class="${collected?'sunshine-check-status-collected':'sunshine-check-status-pending'}">${collected?'تم التحصيل':'لم يتم التحصيل'}</span></td><td>${c.image_data?`<button type="button" class="secondary" onclick="showCheckImage('${String(c.id)}')">عرض الصورة</button>`:'لا توجد'}</td><td>${collectButton} <button type="button" style="background:#168b55" onclick="sendCheckReminderWhatsApp('${String(c.id)}')">تذكير واتساب</button>${role==='admin'?` <button type="button" class="secondary" onclick="editCompanyCheck('${String(c.id)}')">تعديل</button> <button type="button" style="background:#a11" onclick="deleteCompanyCheck('${String(c.id)}')">حذف</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="10">لا توجد شيكات مسجلة.</td></tr>';
+    return financeChecks.map(c=>{const collected=c.status==='collected';const collectButton=canCollect&&!collected?`<button type="button" class="sunshine-check-collected-btn" onclick="markCompanyCheckCollected('${String(c.id)}')">✓ تم التحصيل</button>`:'';return `<tr><td>${safe(c.check_number)}</td><td>${safe(c.bank_name||'')}</td><td>${safe(c.drawer_name||'')}</td><td>${safe(financeCustomers.find(x=>String(x.id)===String(c.customer_id))?.name||'—')}</td><td>${money(c.amount)}</td><td>${safe(c.issue_date||'')}</td><td>${safe(c.collection_date||'')}</td><td><span class="${collected?'sunshine-check-status-collected':'sunshine-check-status-pending'}">${collected?'تم التحصيل':'لم يتم التحصيل'}</span></td><td><button type="button" class="secondary" onclick="showCheckImage('${String(c.id)}')">عرض الصورة</button></td><td>${collectButton} <button type="button" style="background:#168b55" onclick="sendCheckReminderWhatsApp('${String(c.id)}')">تذكير واتساب</button>${role==='admin'?` <button type="button" class="secondary" onclick="editCompanyCheck('${String(c.id)}')">تعديل</button> <button type="button" style="background:#a11" onclick="deleteCompanyCheck('${String(c.id)}')">حذف</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="10">لا توجد شيكات مسجلة.</td></tr>';
   }
   window.markCompanyCheckCollected=async function(id){
     if(role!=='admin'){alert('اعتماد تحصيل الشيك متاح للمدير فقط.');return}
@@ -2729,8 +2715,14 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
       return canvas.toDataURL('image/jpeg',0.78);
     }catch(e){if(ext==='jfif'||ext==='jpg'||ext==='jpeg')return raw;throw e}
   }
-  window.showCheckImage=function(id){
-    const c=financeChecks.find(x=>String(x.id)===String(id));if(!c?.image_data)return;
+  window.showCheckImage=async function(id){
+    const c=financeChecks.find(x=>String(x.id)===String(id));if(!c)return;
+    if(!c.image_data){
+      const {data,error}=await sb.from('company_checks').select('image_data').eq('id',id).maybeSingle();
+      if(error){alert('تعذر تحميل صورة الشيك: '+error.message);return;}
+      c.image_data=data?.image_data||null;
+    }
+    if(!c.image_data){alert('لا توجد صورة مرفقة بهذا الشيك.');return;}
     let modal=document.getElementById('checkImageModal');
     if(!modal){
       modal=document.createElement('div');modal.id='checkImageModal';
@@ -3729,10 +3721,9 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     finally{stockChecking=false;}
   }
   function startItemsStockWatch(){
-    if(stockWatchTimer)clearInterval(stockWatchTimer);
+    // Realtime watches item_warehouse_stock; avoid repeated full-table polling.
+    if(stockWatchTimer){clearInterval(stockWatchTimer);stockWatchTimer=null;}
     lastStockSnapshot='';
-    checkItemsStockSnapshot();
-    stockWatchTimer=setInterval(checkItemsStockSnapshot,1500);
   }
   function startFallback(){
     if(fallbackTimer)clearInterval(fallbackTimer);
@@ -3778,7 +3769,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     finally{directItemsRefreshBusy=false;}
   }
   // Keep this independent timer even if the Realtime channel is disconnected or misses an event.
-  setInterval(refreshItemsDirectly,2000);
+  // Realtime plus the 30-second fallback refreshes visible data without 2-second polling.
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(refreshItemsDirectly,150)});
     document.addEventListener('focusout',()=>{if(refreshQueued)setTimeout(()=>queueRefresh(80),80)});
   document.addEventListener('visibilitychange',()=>{
@@ -4391,7 +4382,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
   watchLogin();
   const top=document.getElementById('topuser');
   if(top)new MutationObserver(watchLogin).observe(top,{attributes:true,attributeFilter:['class']});
-  setInterval(watchLogin,2000);
+  // topuser class changes are handled by the MutationObserver above.
  });
 })();
 </script>
@@ -4417,7 +4408,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
    applyPurchaseReturnsMenuVisibility();
    const nav=document.getElementById('nav');
    if(nav)new MutationObserver(applyPurchaseReturnsMenuVisibility).observe(nav,{childList:true,subtree:true});
-   setInterval(applyPurchaseReturnsMenuVisibility,1000);
+   // Menu changes are handled by the MutationObserver above.
  });
 })();
 </script>
@@ -5426,7 +5417,7 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
     }catch(e){alert('لم يتم إخفاء القائمة: '+(e&&e.message?e.message:String(e))+'\n\nتأكد من تنفيذ كود SQL المرفق في Supabase بحساب المدير.')}
     finally{if(b){b.disabled=false;b.textContent='مسح القائمة من العرض'}refresh()}
   };
-  document.addEventListener('DOMContentLoaded',refresh);setInterval(refresh,1500);
+  document.addEventListener('DOMContentLoaded',()=>{refresh();if(document.body)new MutationObserver(refresh).observe(document.body,{childList:true,subtree:true});});
 })();
 </script>
 <script>

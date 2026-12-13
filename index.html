@@ -3577,7 +3577,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     'item_warehouse_stock','stock_movements','warehouses',
     'finance_balance_snapshots','account_transactions_archive','sales_rep_transactions',
     'purchase_return_requests','sunshine_activity_archive','sunshine_employee_permissions',
-    'sunshine_user_profiles'
+    'sunshine_user_profiles','sunshine_shared_chat'
   ];
   const $rt=id=>document.getElementById(id);
   function realtimeStatus(text,ok){
@@ -3586,11 +3586,26 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     node.textContent=text;node.title='حالة الاتصال المباشر بقاعدة البيانات';node.style.background=ok?'#16764e':'#8a4b08';
   }
   function currentPage(){
-    const title=$rt('pageTitle')?.textContent?.trim()||'';
-    const map={'لوحة التحكم':'dashboard','الأصناف والمخزون':'items','المخازن وكشف المخزون':'warehouses','شحنات الاستيراد':'shipments','المبيعات':'sales','العملاء':'customers','المشتريات':'purchases','الموردون':'suppliers','شؤون الموظفين':'hr','الحسابات والخزينة':'accounts','الشيكات':'checks','التقارير':'reports','مرتجعات المبيعات':'returns','إعدادات المدير':'settings','أرقام الحسابات':'bank-directory','تحصيلات المندوبين':'rep-collections'};
-    // Use the actual visible section as a fallback if the navigation title contains extra icon/spacing text.
-    if($rt('items')&&!$rt('items').classList.contains('hidden'))return 'items';
-    if($rt('warehouses')&&!$rt('warehouses').classList.contains('hidden'))return 'warehouses';
+    const title=($rt('pageTitle')?.textContent||'').replace(/[\s\u200e\u200f]+/g,' ').trim();
+    const map={
+      'لوحة التحكم':'dashboard','الرئيسية':'dashboard',
+      'الأصناف والمخزون':'items','الأصناف':'items','المخزون':'items',
+      'المخازن وكشف المخزون':'warehouses','المخازن':'warehouses',
+      'شحنات الاستيراد':'shipments','الشحنات':'shipments',
+      'المبيعات':'sales','أرشيف الفواتير':'sales',
+      'العملاء':'customers','المشتريات':'purchases','الموردون':'suppliers',
+      'شؤون الموظفين':'hr','الموظفون':'hr',
+      'الحسابات والخزينة':'accounts','الحسابات':'accounts','الخزينة':'accounts',
+      'الشيكات':'checks','التقارير':'reports','مرتجعات المبيعات':'returns',
+      'المرتجعات':'returns','إعدادات المدير':'settings','الإعدادات':'settings',
+      'أرقام الحسابات':'bank-directory','دليل أرقام الحسابات':'bank-directory',
+      'تحصيلات المندوبين':'rep-collections','المندوبين':'sales-reps','المندوبون':'sales-reps',
+      'مرتجعات المندوب':'rep-returns','مرتجعات المندوبين':'rep-returns','محادثة الفريق':'team-chat'
+    };
+    // Prefer visible section IDs: several financial/HR pages share the placeholder container.
+    const visible=id=>{const n=$rt(id);return !!n&&!n.classList.contains('hidden')};
+    for(const id of ['items','warehouses','shipments','sales','customers','sales-reps','rep-collections','team-chat','returns'])if(visible(id))return id;
+    if(visible('placeholder'))return map[title]||'dashboard';
     return map[title]||'dashboard';
   }
   function userIsEditing(){
@@ -3756,6 +3771,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     if(!document.hidden&&window.sb&&role){if(Date.now()-lastRefreshAt>3000)queueRefresh();if(!realtimeChannel)startRealtime()}
   });
   window.addEventListener('online',()=>{if(window.sb&&role)startRealtime()});
+  sb?.auth?.onAuthStateChange?.((event)=>{if(event==='TOKEN_REFRESHED'&&window.sb&&role){setTimeout(()=>{if(!realtimeChannel||realtimeChannel.state!=='joined')startRealtime()},250)}});
   const originalEnter=window.enterApp;
   if(typeof originalEnter==='function'){
     window.enterApp=async function(){

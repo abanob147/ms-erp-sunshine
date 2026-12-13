@@ -2281,10 +2281,13 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     const check=financeChecks.find(c=>String(c.id)===String(id));if(!check){alert('لم يتم العثور على الشيك. حدّث القائمة وحاول مرة أخرى.');return}
     if(check.status==='collected'){alert('هذا الشيك مسجل بالفعل بأنه تم تحصيله.');return}
     if(!confirm('تأكيد تحصيل الشيك رقم '+(check.check_number||id)+'؟'))return;
-    const {error}=await sb.from('company_checks').update({status:'collected'}).eq('id',id);
-    if(error){alert('تعذر تسجيل التحصيل: '+error.message);return}
+    if(!check.customer_id){alert('لا يمكن تحصيل الشيك قبل ربطه بعميل. افتح تعديل الشيك واختر العميل ثم احفظ.');return}
+    const {data,error}=await sb.rpc('collect_company_check',{p_check_id:String(id)});
+    if(error){alert('تعذر تحصيل الشيك وتحديث مديونية العميل: '+error.message);return}
+    if(!data||data.success!==true){alert(data?.message||'لم تؤكد قاعدة البيانات إتمام التحصيل.');return}
     await window.refreshChecksPage();
-    alert('تم تسجيل تحصيل الشيك بنجاح.');
+    if(typeof window.refreshFinancePage==='function')await window.refreshFinancePage();
+    alert(data.already_collected?'هذا الشيك تم تحصيله واحتساب أثره في كشف العميل من قبل.':'تم تحصيل الشيك وخصم قيمته من مديونية العميل بنجاح.');
   };
   function renderCheckAlertBadge(){
     const todayDate=new Date();todayDate.setHours(0,0,0,0);

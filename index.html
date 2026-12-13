@@ -1185,7 +1185,9 @@ async function enterApp(){
  $('shipmentBell')?.classList.toggle('hidden',role!=='admin');
  document.querySelectorAll('[data-admin="1"]').forEach(b=>b.classList.toggle('hidden',role!=='admin'));
  document.querySelectorAll('[data-cost-only]').forEach(n=>n.classList.toggle('hidden',role!=='admin'));
- await Promise.all([loadWarehouses(),loadSalesReps()]);const {data:{session:activeSession}}=await sb.auth.getSession();if(!activeSession)return;await Promise.all([loadMyProfileHeader(),sunshineStartPresence(),loadCustomers(),loadItems()]);
+ await Promise.all([loadWarehouses(),loadSalesReps()]);const {data:{session:activeSession}}=await sb.auth.getSession();if(!activeSession)return;
+ // Start independent data loads together; do not make the whole application wait for them.
+ const sunshineStartupDataPromise=Promise.allSettled([loadMyProfileHeader(),sunshineStartPresence(),loadCustomers(),loadItems()]);
  const isRep=!!currentSalesRep;
  $('who').textContent=user.email||'';$('topProfileRole').textContent=role==='admin'?'مدير النظام':isRep?'مندوب مبيعات':'موظف الشركة';
  applyAccountNavigation(isRep);
@@ -1198,9 +1200,17 @@ async function enterApp(){
  $('login')?.classList.add('hidden');
  $('topuser')?.classList.remove('hidden');
  $('application')?.classList.remove('hidden');
- await loadInvoiceCompanyContact();if(window.loadCheckAlertBadge)window.loadCheckAlertBadge();await loadNextInvoiceNumber();
- if(role==='admin'){await loadShipments();loadUsdEgpRate();if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard()}
- else{$('adminProfitDashboard')?.classList.add('hidden')}
+ // Non-critical startup widgets run in parallel after the authenticated app is visible.
+ const sunshineSecondaryStartupTasks=[loadInvoiceCompanyContact(),loadNextInvoiceNumber()];
+ if(window.loadCheckAlertBadge)sunshineSecondaryStartupTasks.push(Promise.resolve().then(()=>window.loadCheckAlertBadge()));
+ if(role==='admin'){
+   sunshineSecondaryStartupTasks.push(loadShipments());
+   sunshineSecondaryStartupTasks.push(Promise.resolve().then(()=>loadUsdEgpRate()));
+   if(window.loadAdminProfitDashboard)sunshineSecondaryStartupTasks.push(window.loadAdminProfitDashboard());
+ } else {$('adminProfitDashboard')?.classList.add('hidden')}
+ Promise.allSettled([sunshineStartupDataPromise,...sunshineSecondaryStartupTasks]).then(results=>{
+   results.forEach((r)=>{if(r.status==='rejected')console.warn('Sunshine background startup task failed:',r.reason)});
+ });
 }
 // Single-flight guard: refresh/session restoration and login must never initialize two accounts at once.
 const sunshineEnterAppOriginal=enterApp;

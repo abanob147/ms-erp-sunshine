@@ -1844,6 +1844,13 @@ function captureInvoiceSnapshotHtml(){
  const source=document.getElementById('invoicePrint');
  if(!source)throw new Error('تعذر العثور على نموذج الفاتورة');
  const clone=source.cloneNode(true);
+ // عنوان واضح للفاتورة أسفل رأس الشركة، باستخدام رقم الفاتورة الحالي.
+ const invoiceNumber=String(document.getElementById('invNo')?.value||'').trim();
+ const invoiceTitle=document.createElement('div');
+ invoiceTitle.className='sunshine-print-title';
+ invoiceTitle.textContent='فاتورة مبيعات'+(invoiceNumber?' رقم '+invoiceNumber:'');
+ const invoiceHead=clone.querySelector('.invoice-head');
+ if(invoiceHead)invoiceHead.insertAdjacentElement('afterend',invoiceTitle);
  // انقل القيم الحالية من النموذج الحي إلى النسخة التي ستتم طباعتها.
  const live=source.querySelectorAll('input,select,textarea'),copies=clone.querySelectorAll('input,select,textarea');
  live.forEach((el,i)=>{const cp=copies[i];if(!cp)return;
@@ -1914,6 +1921,16 @@ body{font-size:16px!important;line-height:1.55!important}
 #invoicePrint .no-print,#invoicePrint button,#invoicePrint .sales-search-field,#invoicePrint .invoice-product-search,#invoicePrint input[type=search],#invoicePrint .customer-tools,#invoicePrint .invoice-actions,#invoicePrint #salesmsg{display:none!important}
 #invoicePrint input,#invoicePrint select,#invoicePrint textarea{display:none!important}
 @media print{html,body{height:auto!important;overflow:visible!important}#invoicePrint{width:100%!important;max-width:none!important}#invoicePrint .scroll{overflow:visible!important}}
+/* إصلاح نهائي لتوزيع رأس الفاتورة ومنع قص رقمها وتاريخها */
+#invoicePrint .invoice-head{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(205px,250px)!important;direction:rtl!important;align-items:center!important;gap:14px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow:visible!important}
+#invoicePrint .invoice-brand{min-width:0!important;width:100%!important;box-sizing:border-box!important;gap:10px!important}
+#invoicePrint .invoice-brand>div{min-width:0!important;overflow-wrap:anywhere!important}
+#invoicePrint .invoice-logo{width:105px!important;height:78px!important;max-width:105px!important;flex:0 0 105px!important}
+#invoicePrint .invoice-head>div:last-child{display:block!important;width:100%!important;min-width:0!important;max-width:250px!important;box-sizing:border-box!important;text-align:right!important;direction:rtl!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:13px!important;line-height:1.7!important;padding:0 4px!important}
+#invoicePrint .sunshine-print-title{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:center!important;margin:14px 0 18px!important;padding:8px 4px!important;font-size:23px!important;line-height:1.4!important;font-weight:800!important;border-bottom:1px solid #ddd!important;overflow-wrap:anywhere!important}
+#invoicePrint .invoice-fields{width:100%!important;max-width:100%!important;box-sizing:border-box!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#invoicePrint,#invoicePrint *{box-sizing:border-box!important}
+@media print{@page{size:A4 portrait;margin:12mm}html,body{width:auto!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:visible!important}#invoicePrint{position:static!important;width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;left:auto!important;right:auto!important;overflow:visible!important}}
 `;
  headParts.push('<style>'+snapshotCss+'</style>');
  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="'+location.href.replace(/"/g,'&quot;')+'"><title>فاتورة صن شاين</title>'+headParts.join('')+'</head><body>'+clone.outerHTML+'</body></html>';

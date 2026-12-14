@@ -1614,31 +1614,36 @@ async function deleteCustomer(id){if(role!=='admin'){msg('custmsg','غير مص�
 function normalizeWhatsAppPhone(value){let p=String(value||'').replace(/[^0-9]/g,'');if(p.startsWith('00'))p=p.slice(2);if(p.startsWith('0'))p='20'+p.slice(1);return p}
 function chatWhatsAppForCustomer(id){const c=customersCache.find(x=>String(x.id)===String(id));if(!c)return;chatWhatsApp(c.phone,c.name)}
 function chatWhatsApp(phone,name){const p=normalizeWhatsAppPhone(phone);if(!p){alert('أضف رقم هاتف العميل أولًا مع مفتاح الدولة إذا كان خارج مصر.');return}const message='مرحبًا '+(name||'')+'، تحياتنا من صن شاين للاستيراد والتصدير.';window.open('https://wa.me/'+p+'?text='+encodeURIComponent(message),'_blank','noopener')}
-// إنشاء نسخة PDF فعلية من الفاتورة الحالية ثم فتح محادثة واتساب المطلوبة.
-async function createCurrentInvoicePdf(){
- if(typeof html2pdf==='undefined')throw new Error('تعذر تحميل أداة إنشاء PDF. تأكد من اتصال الإنترنت ثم أعد المحاولة.');
- const source=$('invoicePrint');
- if(!source)throw new Error('لم يتم العثور على نموذج الفاتورة.');
- const clone=source.cloneNode(true);
- clone.querySelectorAll('.no-print,button').forEach(n=>n.remove());
- clone.querySelectorAll('input,select,textarea').forEach(field=>{
-   const span=document.createElement('span');
-   let value=field.tagName==='SELECT'?(field.options[field.selectedIndex]?.text||''):field.value;
-   if(field.id==='invPaid')value=field.value||'0';
-   span.textContent=value||'—';
-   span.style.cssText='display:inline-block;min-width:90px;padding:2px 4px;font-weight:700;color:#111;white-space:pre-wrap';
-   field.replaceWith(span);
- });
- clone.querySelectorAll('.scroll').forEach(n=>{n.style.overflow='visible';n.style.width='100%'});
- clone.style.cssText='width:190mm;padding:8mm;background:#fff;color:#111;direction:rtl;font-family:Arial,Tahoma,sans-serif;box-sizing:border-box';
- clone.querySelectorAll('table').forEach(t=>{t.style.width='100%';t.style.minWidth='0';t.style.borderCollapse='collapse'});
- clone.querySelectorAll('th,td').forEach(c=>{c.style.border='1px solid #777';c.style.padding='7px';c.style.color='#111'});
- const holder=document.createElement('div');holder.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1';holder.appendChild(clone);document.body.appendChild(holder);
+// جميع مخرجات الفاتورة الجديدة تُبنى من لقطة التصميم نفسها المحفوظة للأرشيف.
+async function renderInvoiceSnapshotArtifacts(snapshotHtml, invoiceNo){
+ if(typeof html2pdf==='undefined'||typeof html2canvas==='undefined')throw new Error('تعذر تحميل أدوات PDF والصورة. تحقق من اتصال الإنترنت.');
+ const normalized=normalizeArchivedInvoiceHtml(snapshotHtml);
+ const frame=document.createElement('iframe');
+ frame.setAttribute('aria-hidden','true');
+ frame.style.cssText='position:fixed;left:-12000px;top:0;width:794px;height:1123px;border:0;background:#fff;';
+ document.body.appendChild(frame);
  try{
-   const invoiceNo=($('invNo')?.value||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_');
-   const blob=await html2pdf().set({margin:8,filename:'Sunshine_'+invoiceNo+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(clone).outputPdf('blob');
-   return {blob,filename:'Sunshine_'+invoiceNo+'.pdf'};
- }finally{holder.remove()}
+  const doc=frame.contentDocument;doc.open();doc.write(normalized);doc.close();
+  await new Promise(resolve=>{if(doc.readyState==='complete')resolve();else frame.onload=resolve});
+  if(doc.fonts?.ready)await doc.fonts.ready;
+  await Promise.all(Array.from(doc.images).map(im=>im.decode?im.decode().catch(()=>{}):Promise.resolve()));
+  const root=doc.getElementById('invoicePrint');if(!root)throw new Error('نسخة الفاتورة غير مكتملة.');
+  root.style.setProperty('width','186mm','important');root.style.setProperty('max-width','186mm','important');root.style.setProperty('margin','0 auto','important');root.style.setProperty('box-sizing','border-box','important');
+  root.querySelectorAll('.scroll').forEach(el=>{el.style.setProperty('overflow','visible','important');el.style.setProperty('width','100%','important')});
+  root.querySelectorAll('table').forEach(el=>{el.style.setProperty('width','100%','important');el.style.setProperty('min-width','0','important');el.style.setProperty('table-layout','fixed','important')});
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const base='Sunshine_'+String(invoiceNo||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_');
+  const canvas=await html2canvas(root,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:root.scrollWidth,windowHeight:root.scrollHeight,scrollX:0,scrollY:0});
+  const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));
+  const pdfBlob=await html2pdf().set({margin:0,filename:base+'.pdf',image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#fff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).outputPdf('blob');
+  return {blob:pdfBlob,filename:base+'.pdf',imageBlob,imageFilename:base+'.png'};
+ }finally{frame.remove()}
+}
+async function createCurrentInvoicePdf(){
+ const invoiceNo=$('invNo')?.value||'invoice';
+ const snapshot=captureInvoiceSnapshotHtml();
+ const result=await renderInvoiceSnapshotArtifacts(snapshot,invoiceNo);
+ return {blob:result.blob,filename:result.filename};
 }
 function downloadInvoicePdf(blob,filename){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 async function sendInvoicePdfToCompanyGroup(){
@@ -1662,15 +1667,10 @@ async function sendInvoicePdfToPhone(){
  }catch(e){if(popup)popup.close();alert('تعذر تجهيز الفاتورة PDF: '+(e.message||e));}
 }
 async function createCurrentInvoiceImage(){
- if(typeof html2canvas==='undefined')throw new Error('تعذر تحميل أداة تحويل الفاتورة إلى صورة. تأكد من اتصال الإنترنت.');
- const source=$('invoicePrint');if(!source)throw new Error('لم يتم العثور على نموذج الفاتورة.');
- const clone=source.cloneNode(true);clone.querySelectorAll('.no-print,button').forEach(n=>n.remove());
- clone.querySelectorAll('input,select,textarea').forEach(field=>{const span=document.createElement('span');span.textContent=field.tagName==='SELECT'?(field.options[field.selectedIndex]?.text||''):field.value||'—';span.style.cssText='display:inline-block;min-width:90px;padding:2px 4px;font-weight:700;color:#111;white-space:pre-wrap';field.replaceWith(span)});
- clone.querySelectorAll('.scroll').forEach(n=>{n.style.overflow='visible';n.style.width='100%'});
- clone.style.cssText='width:190mm;padding:8mm;background:#fff;color:#111;direction:rtl;font-family:Arial,Tahoma,sans-serif;box-sizing:border-box';
- clone.querySelectorAll('table').forEach(t=>{t.style.width='100%';t.style.minWidth='0';t.style.borderCollapse='collapse'});clone.querySelectorAll('th,td').forEach(c=>{c.style.border='1px solid #777';c.style.padding='7px';c.style.color='#111'});
- const holder=document.createElement('div');holder.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1';holder.appendChild(clone);document.body.appendChild(holder);
- try{const canvas=await html2canvas(clone,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:clone.scrollWidth});const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));const no=($('invNo')?.value||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_');return {blob,filename:'Sunshine_'+no+'.png'};}finally{holder.remove()}
+ const invoiceNo=$('invNo')?.value||'invoice';
+ const snapshot=captureInvoiceSnapshotHtml();
+ const result=await renderInvoiceSnapshotArtifacts(snapshot,invoiceNo);
+ return {blob:result.imageBlob,filename:result.imageFilename};
 }
 function downloadInvoiceImage(blob,filename){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 let sunshinePreparedImageShare=null;

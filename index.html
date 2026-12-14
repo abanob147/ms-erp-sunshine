@@ -4382,7 +4382,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
     b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H8l-4 3V5Z"/><path d="M8 9h8M8 13h5"/></svg><span class="sunshine-notification-label">الاعتمادات</span><span id="approvalBellCount" class="sunshine-count" style="display:none">0</span>'; 
     b.onclick=()=>showApprovalPending();
     const logout=top.querySelector('button[onclick*="logout"]');
-    top.insertBefore(b,logout||null);
+    // The logout control may be nested inside a wrapper, so it is not
+    // necessarily a direct child of #topuser. insertBefore requires that.
+    if(logout && logout.parentNode===top){
+     top.insertBefore(b,logout);
+    }else if(logout && logout.parentNode){
+     logout.parentNode.insertBefore(b,logout);
+    }else{
+     top.appendChild(b);
+    }
    }
   }
   if(!document.getElementById('approvalPersistentNotice')){

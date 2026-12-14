@@ -1202,6 +1202,10 @@ async function enterApp(){
  $('login')?.classList.add('hidden');
  $('topuser')?.classList.remove('hidden');
  $('application')?.classList.remove('hidden');
+ // Start cash-approval badge only after authenticated role and Supabase session are ready.
+ if(role==='admin' && window.startCashApprovalNotifications){
+   Promise.resolve().then(()=>window.startCashApprovalNotifications());
+ }
  // Non-critical startup widgets run in parallel after the authenticated app is visible.
  const sunshineSecondaryStartupTasks=[loadInvoiceCompanyContact(),loadNextInvoiceNumber()];
  if(window.loadCheckAlertBadge)sunshineSecondaryStartupTasks.push(Promise.resolve().then(()=>window.loadCheckAlertBadge()));
@@ -5554,11 +5558,42 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
 
 <script id="sunshine-cash-approval-startup">
 (function(){
-  function start(){
-    if(typeof window.startCashApprovalNotifications==='function')window.startCashApprovalNotifications();
-    else setTimeout(start,700);
+  let observer=null, retry=null;
+  function ready(){
+    const top=document.getElementById('topuser');
+    return !!(window.sb && typeof role!=='undefined' && role==='admin' &&
+      top && !top.classList.contains('hidden'));
   }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(start,900));else setTimeout(start,900);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.refreshCashApprovalBadge==='function')window.refreshCashApprovalBadge();});
+  function startWhenReady(){
+    if(!ready()) return false;
+    if(typeof window.startCashApprovalNotifications==='function'){
+      window.startCashApprovalNotifications();
+      return true;
+    }
+    return false;
+  }
+  function watch(){
+    if(startWhenReady()){
+      if(retry){clearInterval(retry);retry=null;}
+      return;
+    }
+    if(!retry) retry=setInterval(()=>{
+      if(startWhenReady()){clearInterval(retry);retry=null;}
+    },500);
+  }
+  if(document.readyState==='loading')
+    document.addEventListener('DOMContentLoaded',watch,{once:true});
+  else watch();
+  const top=document.getElementById('topuser');
+  if(top && typeof MutationObserver!=='undefined'){
+    observer=new MutationObserver(watch);
+    observer.observe(top,{attributes:true,attributeFilter:['class'],childList:true});
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && ready() && typeof window.refreshCashApprovalBadge==='function')
+      window.refreshCashApprovalBadge();
+  });
+  // Recheck after session restoration/login even if topbar was already visible.
+  window.addEventListener('sunshine:authenticated',watch);
 })();
 </script>

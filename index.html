@@ -1831,9 +1831,45 @@ function captureInvoiceSnapshotHtml(){
  live.forEach((el,i)=>{const cp=copies[i];if(!cp)return;if(el.tagName==='SELECT'){cp.selectedIndex=el.selectedIndex;Array.from(cp.options).forEach((o,j)=>o.selected=j===el.selectedIndex)}else if(el.type==='checkbox'||el.type==='radio'){cp.checked=el.checked}else{cp.value=el.value;cp.setAttribute('value',el.value||'')}if(el.tagName==='TEXTAREA')cp.textContent=el.value});
  clone.querySelectorAll('.no-print,button,.manual-product').forEach(el=>el.remove());
  clone.querySelectorAll('input,select,textarea').forEach(el=>{const span=document.createElement('span');span.className='print-field-value';span.textContent=el.tagName==='SELECT'?(el.selectedOptions?.[0]?.textContent||el.value):el.type==='checkbox'?(el.checked?'نعم':'لا'):(el.value||el.getAttribute('placeholder')||'');el.replaceWith(span)});
- const css=Array.from(document.querySelectorAll('style')).map(x=>x.outerHTML).join('\n');
- const links=Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(x=>x.outerHTML).join('\n');
- return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+links+css+'<style>@page{size:A4 portrait;margin:12mm}html,body{margin:0!important;padding:0!important;background:#fff!important}#invoicePrint{display:block!important;width:100%!important;max-width:186mm!important;min-height:273mm;margin:0 auto!important;padding:0!important;background:#fff!important;box-shadow:none!important}.no-print,button{display:none!important}</style></head><body>'+clone.outerHTML+'</body></html>';
+ const printStyles=`
+    @page{size:A4 portrait;margin:12mm}
+    *{box-sizing:border-box}
+    html,body{margin:0!important;padding:0!important;background:#fff!important;color:#111;font-family:Arial,Tahoma,sans-serif;direction:rtl;width:100%}
+    body{font-size:12px;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #invoicePrint{display:block!important;width:100%!important;max-width:186mm!important;min-height:273mm;margin:0 auto!important;padding:0!important;background:#fff!important;color:#111!important;font-size:12px;line-height:1.55;box-shadow:none!important;border:0!important}
+    .invoice-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid #a90d58;padding:0 0 9px;margin:0 0 12px;break-inside:avoid}
+    .invoice-brand{display:flex;align-items:center;gap:10px;min-width:0}
+    .invoice-logo{width:92px!important;height:62px!important;max-width:92px!important;flex:0 0 92px!important;object-fit:contain!important}
+    .invoice-brand h2,.invoice-head h2{font-size:19px;margin:0 0 4px;color:#8f124f}
+    .invoice-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 10px}
+    .invoice-fields>div,.invoice-fields label{min-width:0}
+    .invoice-fields>div{break-inside:avoid}
+    #invoicePrint .invoice-brand{gap:10px}
+    #invoicePrint .invoice-head{break-inside:avoid}
+    .print-field-value{display:inline-block;min-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600}
+    #invoicePrint table{width:100%!important;min-width:0!important;border-collapse:collapse!important;margin:8px 0;font-size:11px}
+    #invoicePrint td:first-child{min-width:0!important;width:38%;white-space:normal!important;overflow-wrap:anywhere!important}
+    .print-field-value{display:inline-block;min-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600;border:0!important;text-decoration:none!important;background:transparent!important;box-shadow:none!important}
+    #invoicePrint th,#invoicePrint td{border:1px solid #777!important;padding:6px 5px!important;color:#111!important;text-align:right;vertical-align:top}
+    #invoicePrint th{background:#f8e8f0!important;font-weight:800}
+    /* Make each item-row amount (إجمالي السطر داخل بيان الفاتورة) prominent. */
+    #invoicePrint td.line-total{font-size:15px!important;font-weight:900!important;color:#111!important;font-variant-numeric:tabular-nums}
+    .invoice-total{max-width:300px;margin:10px 0 0 auto}
+    .invoice-total>div{display:flex;justify-content:space-between;padding:5px;border-bottom:1px solid #bbb}
+    #invoicePrint .invoice-total>div:first-child{font-size:17px;font-weight:900;padding:9px 7px;border-bottom:2px solid #333;background:#fff8fb}
+    #invoicePrint .invoice-total>div:first-child b,#invoicePrint .invoice-total>div:first-child strong{font-size:19px!important;font-weight:900!important;color:#111!important}
+    #invoicePrint .invoice-total>div:first-child strong{font-variant-numeric:tabular-nums}
+    .invoice-notes{display:block!important;margin-top:10px;padding:8px;border:1px solid #777;white-space:pre-wrap;break-inside:avoid}
+    .invoice-notes label{display:block;font-weight:800;margin-bottom:4px}
+    .invoice-notes .print-field-value{display:block;min-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+    #invoicePrint img{max-width:100%;object-fit:contain}
+    #invoicePrint .scroll{overflow:visible!important}
+    #invoicePrint tr{break-inside:avoid}
+    #invoicePrint .invoice-total,#invoicePrint .invoice-notes{break-inside:avoid}
+    .print-field-value{border:0!important;text-decoration:none!important;padding:1px 3px;background:transparent!important;box-shadow:none!important}
+    @media print{html,body{width:100%!important;height:auto!important}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}#invoicePrint{width:100%!important;max-width:none!important;margin:0!important}}
+  `;
+ return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>فاتورة صن شاين</title><style>'+printStyles+'</style></head><body>'+clone.outerHTML+'</body></html>';
 }
 async function saveInvoiceSnapshot(saleId,invoiceNumber){
  const html=captureInvoiceSnapshotHtml();let q=sb.from('sales').update({invoice_snapshot_html:html});
@@ -1841,12 +1877,13 @@ async function saveInvoiceSnapshot(saleId,invoiceNumber){
  const {error}=await q; if(error)throw error;
 }
 async function openSavedInvoiceSnapshot(id,forPrint=false){
- const {data,error}=await sb.from('sales').select('id,invoice_number,invoice_snapshot_html').eq('id',id).single();
+ const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_snapshot_html').eq('id',id).single();
  if(error)throw error;if(!data.invoice_snapshot_html)return null;
+ let customer=null;if(data.customer_id!==null&&data.customer_id!==undefined){const cr=await sb.from('customers').select('name,phone,address').eq('id',data.customer_id).maybeSingle();if(!cr.error)customer=cr.data||null;}
  if(forPrint){const w=window.open('','_blank','width=980,height=760');if(!w)throw new Error('اسمح بالنوافذ المنبثقة ثم أعد المحاولة');w.document.open();w.document.write(data.invoice_snapshot_html.replace('</body>','<script>window.onload=()=>setTimeout(()=>window.print(),500)<\\/script></body>'));w.document.close();return {printed:true};}
  if(typeof html2canvas==='undefined'||typeof html2pdf==='undefined')throw new Error('تعذر تحميل أدوات إنشاء الصورة وPDF');
  const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:820px;height:1160px;border:0;z-index:2147483000;background:#fff';document.body.appendChild(frame);
- try{const doc=frame.contentDocument;doc.open();doc.write(data.invoice_snapshot_html);doc.close();await new Promise(resolve=>{if(doc.readyState==='complete')resolve();else frame.onload=resolve});if(doc.fonts?.ready)await doc.fonts.ready;await Promise.all(Array.from(doc.images).map(im=>im.decode?im.decode().catch(()=>{}):Promise.resolve()));const root=doc.getElementById('invoicePrint');if(!root)throw new Error('نسخة الفاتورة المحفوظة غير مكتملة');await new Promise(r=>setTimeout(r,150));const base='Sunshine_'+String(data.invoice_number||id).replace(/[^a-zA-Z0-9_-]/g,'_');const canvas=await html2canvas(root,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:root.scrollWidth});const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));const blob=await html2pdf().set({margin:8,filename:base+'.pdf',image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#fff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).outputPdf('blob');return {blob,filename:base+'.pdf',imageBlob,imageFilename:base+'.png',sale:data};}finally{frame.remove()}
+ try{const doc=frame.contentDocument;doc.open();doc.write(data.invoice_snapshot_html);doc.close();await new Promise(resolve=>{if(doc.readyState==='complete')resolve();else frame.onload=resolve});if(doc.fonts?.ready)await doc.fonts.ready;await Promise.all(Array.from(doc.images).map(im=>im.decode?im.decode().catch(()=>{}):Promise.resolve()));const root=doc.getElementById('invoicePrint');if(!root)throw new Error('نسخة الفاتورة المحفوظة غير مكتملة');await new Promise(r=>setTimeout(r,150));const base='Sunshine_'+String(data.invoice_number||id).replace(/[^a-zA-Z0-9_-]/g,'_');const canvas=await html2canvas(root,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:root.scrollWidth,windowHeight:root.scrollHeight,scrollX:0,scrollY:0});const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));const blob=await html2pdf().set({margin:8,filename:base+'.pdf',image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#fff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).outputPdf('blob');return {blob,filename:base+'.pdf',imageBlob,imageFilename:base+'.png',sale:data,customer};}finally{frame.remove()}
 }
 
 async function saveInvoice(){

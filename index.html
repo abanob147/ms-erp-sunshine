@@ -2634,7 +2634,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
       // Keep each value explicitly tied to its own named column; isolate LTR invoice text.
       const customerCell=safe(statementCustomerName);
       const invoiceCell=invoiceNo?`<bdi dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">${safe(invoiceNo)}</bdi>`:'—';
-      return `<tr><td data-col="date" dir="ltr">${safe(x.transaction_date||'')}</td><td data-col="description"><span style="font-size:11px;line-height:1.6;font-weight:600">${description}</span></td><td data-col="customer" dir="rtl">${customerCell}</td><td data-col="invoice" dir="ltr">${invoiceCell}</td><td data-col="debit">${fmt(x.debit)}</td><td data-col="credit">${fmt(x.credit)}</td><td data-col="balance">${fmt(x.balance)}</td><td>${role==='admin'?`<button type="button" class="secondary" onclick="adminEditLedgerAmount('customer_transactions','${x.id}')">تعديل المبلغ</button>`:'—'}</td></tr>`;
+      return `<tr><td data-col="date" dir="ltr">${safe(x.transaction_date||'')}</td><td data-col="description"><span style="font-size:11px;line-height:1.6;font-weight:600">${description}</span></td><td data-col="customer" dir="rtl">${customerCell}</td><td data-col="invoice" dir="ltr">${invoiceCell}</td><td data-col="debit">${fmt(x.debit)}</td><td data-col="credit">${fmt(x.credit)}</td><td data-col="balance">${fmt(x.balance)}</td><td>${role==='admin'?`<button type="button" class="secondary" onclick="adminEditLedgerAmount('customer_transactions','${x.id}')">تعديل المبلغ</button> <button type="button" class="danger" onclick="adminDeleteCustomerTransaction('${x.id}')">حذف</button>`:'—'}</td></tr>`;
     }).join('')||'<tr><td colspan="8">لا توجد حركات خلال الفترة المحددة.</td></tr>';
     el('statementRows').innerHTML=body;
     el('statementSummary').innerHTML=`<div class="finance-stat"><b>الرصيد السابق</b><strong>${fmt(opening)} جنيه</strong></div><div class="finance-stat"><b>إجمالي المدين</b><strong>${fmt(totalDebit)} جنيه</strong></div><div class="finance-stat"><b>إجمالي الدائن</b><strong>${fmt(totalCredit)} جنيه</strong></div><div class="finance-stat"><b>الرصيد النهائي</b><strong>${fmt(balance)} جنيه</strong></div>`;
@@ -5442,6 +5442,23 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 </script>
 <script>
 // Manager-only correction UI. Authorization is enforced again inside the Supabase RPC.
+// حذف حركة كشف حساب العميل: المدير فقط، والتنفيذ الفعلي عبر RPC محمي في قاعدة البيانات.
+window.adminDeleteCustomerTransaction = async function(rowId) {
+  if (typeof role === 'undefined' || role !== 'admin') { alert('حذف حركات كشف الحساب متاح للمدير فقط.'); return; }
+  if (!window.sb || !rowId) { alert('تعذر الاتصال بقاعدة البيانات أو رقم الحركة غير صحيح.'); return; }
+  if (!confirm('هل تريد حذف هذه الحركة من كشف حساب العميل؟\nيجب أن تقوم قاعدة البيانات بعكس أثر الحركة المالي وتحديث الرصيد. لا يمكن التراجع عن الحذف.')) return;
+  try {
+    const { data, error } = await sb.rpc('admin_delete_customer_transaction', { p_id: Number(rowId) });
+    if (error) throw error;
+    if (!data || data.success !== true) throw new Error(data?.message || 'لم تؤكد قاعدة البيانات نجاح الحذف.');
+    alert('تم حذف الحركة وتحديث كشف الحساب بنجاح.');
+    if (typeof window.loadCustomerStatement === 'function') await window.loadCustomerStatement();
+    if (typeof window.loadAggregateCustomerDebts === 'function') await window.loadAggregateCustomerDebts();
+  } catch (e) {
+    alert('تعذر حذف الحركة: ' + (e?.message || e) + '\nتأكد من إنشاء دالة SQL باسم admin_delete_customer_transaction قبل استخدام الزر.');
+  }
+};
+
 window.adminEditLedgerAmount = async function(tableName, rowId) {
   if (typeof role === 'undefined' || role !== 'admin') { alert('تعديل مبالغ الحركات متاح للمدير فقط.'); return; }
   if (!window.sb || !['account_transactions','customer_transactions','sales_rep_transactions','supplier_ledger'].includes(tableName)) { alert('نوع الحركة غير مدعوم.'); return; }

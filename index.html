@@ -2810,17 +2810,94 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     if(role!=='admin'){alert('تعديل حسابات البنوك متاح للمدير فقط');return}
     const bank=financeBanks.find(b=>String(b.id)===String(id));
     if(!bank){alert('الحساب البنكي غير موجود');return}
+
+    // بيانات الحساب البنكي فقط؛ لا نغيّر الرصيد الافتتاحي حتى لا نعيد كتابة التاريخ المالي.
     const bank_name=prompt('اسم البنك:',bank.bank_name||'');if(bank_name===null)return;
     const account_name=prompt('اسم صاحب الحساب:',bank.account_name||'');if(account_name===null)return;
     const account_number=prompt('رقم الحساب البنكي:',bank.account_number||'');if(account_number===null)return;
-    const openingText=prompt('الرصيد الافتتاحي بالجنيه المصري:',String(bank.opening_balance??0));if(openingText===null)return;
-    const opening_balance=Number(openingText);
-    if(!bank_name.trim()||!Number.isFinite(opening_balance)||opening_balance<0){alert('تأكد من اسم البنك وصحة الرصيد الافتتاحي.');return}
-    if(!confirm('حفظ تعديلات هذا الحساب البنكي؟'))return;
-    const {error}=await sb.from('bank_accounts').update({bank_name:bank_name.trim(),account_name:account_name.trim()||null,account_number:account_number.trim()||null,opening_balance}).eq('id',id);
-    if(error){alert('تعذر تعديل الحساب البنكي: '+error.message);return}
+    if(!bank_name.trim()){alert('اكتب اسم البنك.');return}
+
+    const balances=calcBalances();
+    const currentBalance=Number(balances.bank.get(String(id))||0);
+    const action=prompt(
+      'الرصيد الحالي المسجل في البرنامج: '+money(currentBalance)+' جنيه\\n\\n'+
+      'اختر الإجراء المالي:\\n'+
+      '1 - تسجيل إشعار خصم من الحساب البنكي\\n'+
+      '2 - تسوية الرصيد ليطابق كشف البنك الفعلي\\n'+
+      '3 - تعديل بيانات الحساب فقط دون تغيير الرصيد',
+      '3'
+    );
+    if(action===null)return;
+    if(!['1','2','3'].includes(action.trim())){alert('اختيار غير صحيح.');return}
+
+    let adjustment=null;
+    if(action.trim()==='1'){
+      const amountText=prompt('اكتب مبلغ إشعار الخصم بالجنيه المصري:','');
+      if(amountText===null)return;
+      const amount=Number(amountText);
+      if(!Number.isFinite(amount)||amount<=0){alert('مبلغ الخصم يجب أن يكون أكبر من صفر.');return}
+      const reason=prompt('سبب / رقم إشعار الخصم البنكي:','إشعار خصم بنكي');
+      if(reason===null)return;
+      adjustment={kind:'payment',transaction_type:'debit',amount,description:'إشعار خصم بنكي — '+(reason.trim()||'تسوية بنكية')};
+    }else if(action.trim()==='2'){
+      const actualText=prompt('اكتب الرصيد الفعلي الظاهر في كشف البنك بالجنيه المصري:',String(currentBalance));
+      if(actualText===null)return;
+      const actual=Number(actualText);
+      if(!Number.isFinite(actual)||actual<0){alert('الرصيد الفعلي يجب أن يكون رقمًا صحيحًا لا يقل عن صفر.');return}
+      const delta=Number((actual-currentBalance).toFixed(2));
+      if(Math.abs(delta)<0.005){
+        adjustment={noChange:true};
+      }else{
+        const reason=prompt('سبب التسوية (مثلاً: مطابقة كشف البنك):','مطابقة الرصيد مع كشف البنك');
+        if(reason===null)return;
+        adjustment={
+          kind:delta>0?'receipt':'payment',
+          transaction_type:delta>0?'credit':'debit',
+          amount:Math.abs(delta),
+          description:'تسوية رصيد بنكي إلى الرصيد الفعلي '+money(actual)+' جنيه — '+(reason.trim()||'مطابقة كشف البنك')
+        };
+      }
+    }
+
+    const summary=adjustment?.noChange
+      ?'لن يلزم تسجيل حركة مالية لأن الرصيد مطابق بالفعل.'
+      :adjustment
+        ?'سيتم تسجيل '+(adjustment.transaction_type==='debit'?'خصم':'إضافة')+' بقيمة '+money(adjustment.amount)+' جنيه في كشف الحساب البنكي.'
+        :'لن يتغير الرصيد المالي.';
+    if(!confirm('تأكيد حفظ بيانات الحساب؟\\n'+summary+'\\n\\nلن يتم تعديل الرصيد الافتتاحي أو حذف أي حركة قديمة.'))return;
+
+    const {error:bankError}=await sb.from('bank_accounts')
+      .update({bank_name:bank_name.trim(),account_name:account_name.trim()||null,account_number:account_number.trim()||null})
+      .eq('id',id);
+    if(bankError){alert('تعذر تعديل بيانات الحساب البنكي: '+bankError.message);return}
+
+    if(adjustment&&!adjustment.noChange){
+      const {data:{user}}=await sb.auth.getUser();
+      const row={
+        kind:adjustment.kind,
+        transaction_type:adjustment.transaction_type,
+        account_type:'bank',
+        account_id:Number(id),
+        target_account_type:null,
+        target_account_id:null,
+        amount:adjustment.amount,
+        customer_id:null,
+        transaction_date:today(),
+        description:adjustment.description,
+        created_by:user?.id||null
+      };
+      const {error:txError}=await sb.from('account_transactions').insert(row);
+      if(txError){
+        alert('تم تحديث بيانات الحساب، لكن تعذر تسجيل التسوية المالية: '+txError.message+
+          '\\nلم يتم تغيير الرصيد بالتسوية. راجع الصلاحيات أو قيود قاعدة البيانات قبل إعادة المحاولة.');
+        await refreshFinancePage();
+        return;
+      }
+    }
     await sb.from('accounts').update({account_name:bank_name.trim()+' - '+(account_name.trim()||'بدون اسم')}).eq('id',id);
     await refreshFinancePage();
+    if(adjustment?.noChange)alert('الرصيد الفعلي مطابق للرصيد المسجل. تم تحديث بيانات الحساب فقط.');
+    else if(adjustment)alert('تم تحديث الحساب وتسجيل التسوية في كشف البنك. الرصيد الجديد سيظهر في البرنامج.');
   };
   window.clearFinanceBankNumber=async function(id){if(role!=='admin'){alert('مسح رقم الحساب متاح للمدير فقط');return}const bank=financeBanks.find(b=>String(b.id)===String(id));if(!bank){alert('الحساب البنكي غير موجود');return}if(!bank.account_number){alert('لا يوجد رقم حساب لمسحه');return}if(!confirm('هل تريد مسح رقم الحساب البنكي فقط؟ لن يتم حذف البنك أو أي حركات مالية.'))return;const {error}=await sb.from('bank_accounts').update({account_number:null}).eq('id',id);if(error){alert('تعذر مسح رقم الحساب: '+error.message);return}await refreshFinancePage();};
   window.addFinanceBank=async function(){if(role!=='admin'){alert('إضافة البنوك متاحة للمدير فقط');return}const bank_name=el('newBankName').value.trim(),account_name=el('newBankOwner').value.trim()||null,account_number=el('newBankNumber').value.trim()||null,opening_balance=Number(el('newBankOpening').value||0);if(!bank_name||!Number.isFinite(opening_balance)||opening_balance<0){financeMsg('bankMsg','اكتب اسم البنك وتأكد من صحة الرصيد.',false);return}const {error}=await sb.from('bank_accounts').insert({bank_name,account_name,account_number,opening_balance,is_active:true});if(error){financeMsg('bankMsg','تعذر إضافة البنك: '+error.message,false);return}await refreshFinancePage();};

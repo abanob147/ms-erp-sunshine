@@ -1841,8 +1841,8 @@ function captureInvoiceSnapshotHtml(){
  headParts.push('<style>'+snapshotCss+'</style>');
  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="'+location.href.replace(/"/g,'&quot;')+'"><title>فاتورة صن شاين</title>'+headParts.join('')+'</head><body>'+clone.outerHTML+'</body></html>';
 }
-async function saveInvoiceSnapshot(saleId,invoiceNumber){
- const html=captureInvoiceSnapshotHtml();let q=sb.from('sales').update({invoice_snapshot_html:html});
+async function saveInvoiceSnapshot(saleId,invoiceNumber,htmlOverride=null){
+ const html=htmlOverride||captureInvoiceSnapshotHtml();let q=sb.from('sales').update({invoice_snapshot_html:html});
  if(saleId)q=q.eq('id',saleId);else q=q.eq('invoice_number',invoiceNumber);
  const {error}=await q; if(error)throw error;
 }
@@ -1944,9 +1944,21 @@ async function saveInvoice(){
       pendingSaleRequestId=null;
       msg('salesmsg','تم حفظ الفاتورة بنجاح وخصم المخزون. رقم الفاتورة: '+invoiceNo,true);
     }
-    try{await saveInvoiceSnapshot(null,invoiceNo);}catch(snapshotError){console.error('Invoice snapshot save failed:',snapshotError);msg('salesmsg','تم حفظ الفاتورة وتحديث المخزون، لكن تعذر حفظ نسخة التصميم الأصلية. لا تعِد حفظ الفاتورة؛ أبلغ المدير بهذه الرسالة.',true);}
+    // جهّز الطباعة فور نجاح حفظ الفاتورة؛ لا تنتظر تحديث snapshot في Supabase.
+    // تحديث نسخة التصميم يتم بالخلفية حتى لا تبقى نافذة الطباعة بيضاء عند بطء قاعدة البيانات.
     if(autoPrintWindow&&!autoPrintWindow.closed){printInvoiceDocument(autoPrintWindow);autoPrintWindow=null;}
     else {msg('salesmsg','تم حفظ الفاتورة بنجاح، لكن لم تفتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',true);}
+    // التقط التصميم قبل تفريغ النموذج، ثم احفظه دون تعطيل الطباعة أو واجهة المستخدم.
+    try{
+      const snapshotHtml=captureInvoiceSnapshotHtml();
+      saveInvoiceSnapshot(null,invoiceNo,snapshotHtml).catch(snapshotError=>{
+        console.error('Invoice snapshot save failed:',snapshotError);
+        msg('salesmsg','تم حفظ الفاتورة وتجهيز الطباعة. تعذر حفظ نسخة التصميم للأرشيف؛ يمكنك الطباعة الآن دون إعادة حفظ الفاتورة.',true);
+      });
+    }catch(snapshotError){
+      console.error('Invoice snapshot capture failed:',snapshotError);
+      msg('salesmsg','تم حفظ الفاتورة وتجهيز الطباعة، لكن تعذر تجهيز نسخة التصميم للأرشيف.',true);
+    }
     await loadItems();await loadSalesArchive();
     $('invPaid').value='0';if($('invNotes'))$('invNotes').value='';$('invoiceRows').innerHTML='';addInvoiceRow();
     $('customerSelect').value='';$('invCustomer').value='';$('invPhone').value='';$('invAddress').value='';

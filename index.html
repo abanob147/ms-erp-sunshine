@@ -2295,7 +2295,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
       if(batch.length<pageSize)break;
       pageStart+=pageSize;
     }
-    financeTx=allTransactions;financeLogTx=allTransactions.filter(t=>!t.hidden_from_financial_log);
+    financeTx=allTransactions;financeLogTx=allTransactions.filter(t=>!t.hidden_from_financial_log);const authUser=await sb.auth.getUser();window.currentUserId=authUser.data?.user?.id||null;
   }
 
   // Load the checks workspace independently: no bank ledger, snapshots, or account transactions.
@@ -2427,8 +2427,8 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
         <div class="finance-form"><div><label>من تاريخ</label><input id="cashStatementFrom" type="date"></div><div><label>إلى تاريخ</label><input id="cashStatementTo" type="date"></div></div>
         <div class="finance-actions"><button type="button" onclick="loadCashStatement()">عرض كشف الخزينة</button><button type="button" class="secondary" onclick="printCashStatement()">طباعة / حفظ PDF</button></div>
         <p id="cashStatementMsg" class="msg"></p><div id="cashStatementResult"></div>
-        ${role==='admin'?`<div class="finance-section" style="border:1px solid #d9e2ec;background:#f8fbff"><h4>خصم جزئي من الخزينة</h4><p>الرصيد المتاح الآن: <b>${money(bal.cash)}</b></p><div class="finance-form"><div><label>مبلغ الخصم</label><input id="cashPartialAmount" type="number" min="0.01" step="0.01" placeholder="اكتب المبلغ المراد خصمه"></div><div><label>سبب الخصم (إلزامي)</label><input id="cashPartialReason" maxlength="500" placeholder="مثال: مصروفات نقل / مشتريات / صيانة"></div><div><label>تاريخ الخصم</label><input id="cashPartialDate" type="date" value="${today()}"></div></div><div class="finance-actions"><button type="button" onclick="deductPartialCash()">حفظ الخصم الجزئي</button></div><p class="muted">سيُسجل الخصم كسند صرف مستقل، ويظهر سببه والمبلغ والرصيد المتبقي في كشف الخزينة دون حذف أي حركة سابقة.</p></div>`:''}
-      ${role==='admin'?`<div class="finance-section" style="border:1px solid #e7c5d5;background:#fffafd"><h4>تصفير رصيد الخزينة بتسجيل المصروف</h4><p>الرصيد المتاح الآن: <b>${money(bal.cash)}</b></p><div class="finance-form"><div><label>المبلغ الذي تم صرفه</label><input id="cashZeroAmount" type="number" min="0.01" step="0.01" value="${Math.max(0,bal.cash).toFixed(2)}"></div><div><label>اتصرفت الفلوس في إيه؟ (البيان إلزامي)</label><input id="cashZeroReason" maxlength="500" placeholder="مثال: مصروفات تشغيل / مشتريات / رواتب"></div><div><label>تاريخ الصرف</label><input id="cashZeroDate" type="date" value="${today()}"></div></div><div class="finance-actions"><button type="button" style="background:#a90d58" onclick="zeroCashboxWithExpense()">تسجيل الصرف وتصفير الخزينة</button></div><p class="muted">سيتم إنشاء سند صرف عادي بالمبلغ والبيان المدخلين، وسيظل ظاهرًا في كشف الخزينة وسجل الحركات والأرشيف عند أرشفته.</p></div>`:''}
+        <div class="finance-section" style="border:1px solid #d9e2ec;background:#f8fbff"><h4>طلب خصم / إيداع من الخزينة</h4><p>الرصيد المتاح الآن: <b>${money(bal.cash)}</b></p><p class="muted">لن يتغير رصيد الخزينة أو البنك عند إرسال الطلب. يتم التنفيذ بعد موافقة المدير فقط.</p><div class="finance-form"><div><label>نوع الطلب</label><select id="cashReqKind" onchange="cashRequestKindChanged()"><option value="partial">خصم جزئي</option><option value="full">خصم كامل (تصفير الخزينة)</option></select></div><div><label>المبلغ بالجنيه</label><input id="cashReqAmount" type="number" min="0.01" step="0.01" placeholder="اكتب المبلغ"></div><div><label>وجهة المبلغ</label><select id="cashReqDestination" onchange="cashRequestDestinationChanged()"><option value="company_bank">إيداع في حساباتنا</option><option value="external_bank">إيداع في بنك آخر</option><option value="other">أخرى</option></select></div><div id="cashReqCompanyBankBox"><label>حساب الشركة</label><select id="cashReqBank"><option value="">اختر الحساب البنكي</option>${financeBanks.filter(b=>b.is_active).map(b=>`<option value="${safe(b.id)}">${safe(b.bank_name)} — ${safe(b.account_name||'')}</option>`).join('')}</select></div><div id="cashReqExternalBankBox" class="hidden"><label>اسم البنك الآخر</label><input id="cashReqExternalBank" maxlength="150" placeholder="اسم البنك"><label>اسم المستفيد</label><input id="cashReqBeneficiary" maxlength="150" placeholder="اسم المستفيد"></div><div id="cashReqOtherBox" class="hidden"><label>تفاصيل العملية</label><input id="cashReqOtherDetails" maxlength="500" placeholder="اكتب تفاصيل العملية"></div><div><label>سبب الطلب</label><input id="cashReqReason" maxlength="500" placeholder="سبب الخصم / الإيداع"></div><div><label>التاريخ</label><input id="cashReqDate" type="date" value="${today()}"></div></div><div class="finance-actions"><button type="button" onclick="submitCashboxRequest()" id="cashReqSubmitBtn">${role==='admin'?'إرسال الطلب للموافقة والتسجيل':'إرسال الطلب للمدير'}</button><button type="button" class="secondary" onclick="resetCashboxRequestForm()">طلب جديد</button></div><p id="cashReqMsg" class="msg"></p></div><div class="finance-section"><h4>طلبات الخصم والإيداع</h4><div id="cashReqRows">جارٍ تحميل الطلبات...</div></div>
+
       </div>
       <div class="finance-section"><h3>سجل الحركات المالية</h3>
         ${role==='admin'?`<div class="finance-actions"><button type="button" style="background:#b42318" onclick="clearFinancialMovements()">مسح سجل العرض</button><button type="button" style="background:#a90d58" onclick="archiveFinancialMovements()">حفظ في الأرشيف</button><button type="button" class="secondary" onclick="printFinancialMovements()">طباعة الحركات المالية</button><button type="button" class="secondary" onclick="loadFinancialArchive()">عرض الأرشيف</button></div>`:`<div class="finance-actions"><button type="button" class="secondary" onclick="printFinancialMovements()">طباعة الحركات المالية</button></div>`}
@@ -2797,7 +2797,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     if(error){alert('تعذر حذف الشيك: '+error.message);return}await window.refreshChecksPage();
   };
   window.financeToggleFields=function(){const kind=el('finKind')?.value,src=el('finSourceType')?.value,target=el('finTargetType')?.value;if(!kind)return;el('finSourceBankBox').classList.toggle('hidden',src!=='bank');el('finTargetTypeBox').classList.toggle('hidden',kind!=='transfer');el('finTargetBankBox').classList.toggle('hidden',kind!=='transfer'||target!=='bank');el('finCustomerBox').classList.toggle('hidden',kind==='transfer')};
-  window.refreshFinancePage=async function(){try{await loadFinance();setPage('الحسابات والخزينة',financePageHtml());financeToggleFields();renderCheckAlertBadge()}catch(e){alert('تعذر تحديث الحسابات والخزينة: '+e.message)}};
+  window.refreshFinancePage=async function(){try{await loadFinance();setPage('الحسابات والخزينة',financePageHtml());financeToggleFields();cashRequestDestinationChanged();await loadCashboxRequests();renderCheckAlertBadge()}catch(e){alert('تعذر تحديث الحسابات والخزينة: '+e.message)}};
   window.editFinanceBank=async function(id){
     if(role!=='admin'){alert('تعديل حسابات البنوك متاح للمدير فقط');return}
     const bank=financeBanks.find(b=>String(b.id)===String(id));
@@ -2862,40 +2862,35 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
   };
   window.printCashStatement=function(){const area=el('cashStatementPrintArea');if(!area){financeMsg('cashStatementMsg','اعرض كشف الخزينة أولاً.',false);return}const w=window.open('','_blank');if(!w){alert('اسمح بفتح النوافذ المنبثقة للطباعة.');return}w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كشف الخزينة</title><style>body{font-family:Arial,Tahoma;padding:22px;color:#222}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #999;padding:8px;text-align:right;font-size:12px}h4{text-align:center}</style></head><body><h2 style="text-align:center">صن شاين للاستيراد والتصدير</h2>${area.innerHTML}
 </body></html>`);w.document.close();w.focus();w.print()};
-  window.deductPartialCash=async function(){
-    if(role!=='admin'){alert('خصم الخزينة متاح للمدير فقط.');return}
-    const amount=Number(el('cashPartialAmount')?.value||0);
-    const description=el('cashPartialReason')?.value.trim()||'';
-    const transaction_date=el('cashPartialDate')?.value||today();
-    const current=calcBalances().cash;
-    if(!Number.isFinite(amount)||amount<=0){alert('أدخل مبلغ خصم صحيحًا أكبر من صفر.');return}
-    if(!description){alert('اكتب سبب الخصم حتى يظهر في كشف الخزينة.');el('cashPartialReason')?.focus();return}
-    if(amount>=current-0.009){alert('هذا الخصم ليس جزئيًا. رصيد الخزينة الحالي '+money(current)+'؛ استخدم قسم تصفير الخزينة إذا كنت تريد صرف الرصيد بالكامل.');return}
-    if(amount>current+0.009){alert('المبلغ أكبر من رصيد الخزينة الحالي ('+money(current)+').');return}
-    const remaining=current-amount;
-    if(!confirm('تأكيد خصم '+money(amount)+' من الخزينة؟\\nالسبب: '+description+'\\nالرصيد المتبقي: '+money(remaining)))return;
-    const {data:{user}}=await sb.auth.getUser();
-    const {error}=await sb.from('account_transactions').insert({kind:'payment',account_type:'cash',account_id:null,target_account_type:null,target_account_id:null,amount,customer_id:null,transaction_date,description,created_by:user?.id||null});
-    if(error){alert('تعذر تسجيل الخصم: '+error.message);return}
-    alert('تم تسجيل الخصم الجزئي بنجاح. الرصيد المتبقي بالخزينة: '+money(remaining));
-    await refreshFinancePage();
+  let cashRequestEditingId=null;
+  window.cashRequestKindChanged=function(){const full=el('cashReqKind')?.value==='full';if(full&&el('cashReqAmount'))el('cashReqAmount').value=Math.max(0,calcBalances().cash).toFixed(2)};
+  window.cashRequestDestinationChanged=function(){const v=el('cashReqDestination')?.value;el('cashReqCompanyBankBox')?.classList.toggle('hidden',v!=='company_bank');el('cashReqExternalBankBox')?.classList.toggle('hidden',v!=='external_bank');el('cashReqOtherBox')?.classList.toggle('hidden',v!=='other')};
+  window.resetCashboxRequestForm=function(){cashRequestEditingId=null;['cashReqAmount','cashReqExternalBank','cashReqBeneficiary','cashReqOtherDetails','cashReqReason'].forEach(id=>{if(el(id))el(id).value=''});if(el('cashReqKind'))el('cashReqKind').value='partial';if(el('cashReqDestination'))el('cashReqDestination').value='company_bank';if(el('cashReqBank'))el('cashReqBank').value='';if(el('cashReqDate'))el('cashReqDate').value=today();if(el('cashReqSubmitBtn'))el('cashReqSubmitBtn').textContent=role==='admin'?'إرسال الطلب للموافقة والتسجيل':'إرسال الطلب للمدير';cashRequestDestinationChanged()};
+  window.submitCashboxRequest=async function(){
+    const request_kind=el('cashReqKind')?.value,destination_type=el('cashReqDestination')?.value,amount=Number(el('cashReqAmount')?.value||0),reason=el('cashReqReason')?.value.trim()||'',request_date=el('cashReqDate')?.value||today();
+    const bank_account_id=destination_type==='company_bank'?(Number(el('cashReqBank')?.value)||null):null;
+    const external_bank_name=destination_type==='external_bank'?el('cashReqExternalBank')?.value.trim()||null:null;
+    const beneficiary_name=destination_type==='external_bank'?el('cashReqBeneficiary')?.value.trim()||null:null;
+    const other_details=destination_type==='other'?el('cashReqOtherDetails')?.value.trim()||null:null;
+    if(!Number.isFinite(amount)||amount<=0||!reason){alert('أدخل مبلغاً صحيحاً وسبب الطلب.');return}
+    if(destination_type==='company_bank'&&!bank_account_id){alert('اختر حساب الشركة الذي سيتم إيداع النقدية فيه.');return}
+    if(destination_type==='external_bank'&&(!external_bank_name||!beneficiary_name)){alert('اكتب اسم البنك واسم المستفيد.');return}
+    if(destination_type==='other'&&!other_details){alert('اكتب تفاصيل العملية.');return}
+    const args={p_request_kind:request_kind,p_destination_type:destination_type,p_amount:amount,p_reason:reason,p_request_date:request_date,p_bank_account_id:bank_account_id,p_external_bank_name:external_bank_name,p_beneficiary_name:beneficiary_name,p_other_details:other_details};
+    const result=cashRequestEditingId?await sb.rpc('sunshine_cashbox_request_update',{p_request_id:cashRequestEditingId,...args}):await sb.rpc('sunshine_cashbox_request_create',args);
+    if(result.error){alert('لم يتم حفظ الطلب: '+result.error.message);return}
+    alert(cashRequestEditingId?'تم تعديل الطلب.':'تم إرسال الطلب بنجاح، ولم يتغير أي رصيد.');resetCashboxRequestForm();await loadCashboxRequests();
   };
-  window.zeroCashboxWithExpense=async function(){
-    if(role!=='admin'){alert('تصفير الخزينة متاح للمدير فقط.');return}
-    const amount=Number(el('cashZeroAmount')?.value||0),description=el('cashZeroReason')?.value.trim()||'',transaction_date=el('cashZeroDate')?.value||today();
-    const current=calcBalances().cash;
-    if(!Number.isFinite(amount)||amount<=0){alert('لا يوجد مبلغ صحيح لتسجيله.');return}
-    if(!description){alert('اكتب سبب صرف المبلغ حتى يظهر بوضوح في كشف الخزينة.');el('cashZeroReason')?.focus();return}
-    if(amount>current+0.009){alert('المبلغ أكبر من رصيد الخزينة الحالي ('+money(current)+').');return}
-    const remaining=current-amount;
-    const confirmText=amount>=current-0.009?'سيتم تسجيل سند صرف بقيمة '+money(amount)+' بالبيان: '+description+'، وسيصبح رصيد الخزينة صفراً. لن تُحذف الحركات السابقة. هل تريد المتابعة؟':'سيتم تسجيل سند صرف بقيمة '+money(amount)+' بالبيان: '+description+'، وسيكون المتبقي بالخزينة '+money(remaining)+'. هل تريد المتابعة؟';
-    if(!confirm(confirmText))return;
-    const {data:{user}}=await sb.auth.getUser();
-    const {error}=await sb.from('account_transactions').insert({kind:'payment',account_type:'cash',account_id:null,target_account_type:null,target_account_id:null,amount,customer_id:null,transaction_date,description,created_by:user?.id||null});
-    if(error){alert('تعذر تسجيل الصرف: '+error.message);return}
-    alert(amount>=current-0.009?'تم تسجيل المصروف وتصفير رصيد الخزينة بنجاح.':'تم تسجيل المصروف بنجاح.');
-    await refreshFinancePage();
+  window.loadCashboxRequests=async function(){
+    const host=el('cashReqRows');if(!host)return;host.textContent='جارٍ تحميل الطلبات...';
+    const {data,error}=await sb.from('cashbox_requests').select('id,request_kind,destination_type,bank_account_id,external_bank_name,beneficiary_name,other_details,amount,reason,request_date,status,created_by,created_at,reviewed_at,rejection_reason').order('created_at',{ascending:false}).limit(200);
+    if(error){host.textContent='تعذر تحميل الطلبات: '+error.message+' — شغّل ملف SQL المرفق أولاً.';return}
+    const rows=data||[];host.innerHTML='<div class="finance-table"><table><thead><tr><th>رقم</th><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الوجهة</th><th>السبب</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>'+rows.map(r=>{const dest=r.destination_type==='company_bank'?(financeBanks.find(b=>String(b.id)===String(r.bank_account_id))?.bank_name||'حساب الشركة'):(r.destination_type==='external_bank'?'بنك آخر: '+(r.external_bank_name||'')+' — '+(r.beneficiary_name||''):'أخرى: '+(r.other_details||''));const status=r.status==='pending'?'قيد المراجعة':r.status==='approved'?'تمت الموافقة':r.status==='rejected'?'مرفوض':'محذوف';const own=String(r.created_by)===String(window.currentUserId||'');const canEdit=r.status==='pending'&&(role==='admin'||own);const actions=canEdit?`<button type="button" class="secondary" onclick="editCashboxRequest(${r.id})">تعديل</button> <button type="button" class="secondary" onclick="deleteCashboxRequest(${r.id})">حذف</button>`:'';const review=role==='admin'&&r.status==='pending'?`<button type="button" onclick="reviewCashboxRequest(${r.id},true)">موافقة وتنفيذ</button> <button type="button" class="secondary" onclick="reviewCashboxRequest(${r.id},false)">رفض</button>`:'';return `<tr><td>${r.id}</td><td>${safe(r.request_date)}</td><td>${r.request_kind==='full'?'خصم كامل':'خصم جزئي'}</td><td>${money(r.amount)}</td><td>${safe(dest)}</td><td>${safe(r.reason)}</td><td>${status}${r.rejection_reason?' — '+safe(r.rejection_reason):''}</td><td>${actions} ${review}</td></tr>`}).join('')+'</tbody></table></div>'+(rows.length?'':'لا توجد طلبات حتى الآن.');
+    window.cashboxRequestsCache=rows;
   };
+  window.editCashboxRequest=function(id){const r=(window.cashboxRequestsCache||[]).find(x=>Number(x.id)===Number(id));if(!r)return;cashRequestEditingId=r.id;el('cashReqKind').value=r.request_kind;el('cashReqAmount').value=r.amount;el('cashReqDestination').value=r.destination_type;el('cashReqBank').value=r.bank_account_id||'';el('cashReqExternalBank').value=r.external_bank_name||'';el('cashReqBeneficiary').value=r.beneficiary_name||'';el('cashReqOtherDetails').value=r.other_details||'';el('cashReqReason').value=r.reason;el('cashReqDate').value=r.request_date;el('cashReqSubmitBtn').textContent='حفظ تعديل الطلب';cashRequestDestinationChanged();el('cashReqAmount').scrollIntoView({behavior:'smooth',block:'center'})};
+  window.deleteCashboxRequest=async function(id){if(!confirm('هل تريد حذف الطلب؟'))return;const {error}=await sb.rpc('sunshine_cashbox_request_delete',{p_request_id:id});if(error){alert('تعذر حذف الطلب: '+error.message);return}await loadCashboxRequests()};
+  window.reviewCashboxRequest=async function(id,approve){const note=approve?null:prompt('اكتب سبب الرفض:');if(!approve&&!note)return;if(!confirm(approve?'سيتم تسجيل الحركة المالية الآن بعد الموافقة. هل تريد المتابعة؟':'تأكيد رفض الطلب؟'))return;const {data,error}=await sb.rpc('sunshine_cashbox_request_review',{p_request_id:id,p_approve:approve,p_rejection_reason:note});if(error){alert('تعذر مراجعة الطلب: '+error.message);return}alert(approve?'تمت الموافقة وتسجيل الحركة المالية.':'تم رفض الطلب.');await refreshFinancePage()};
   window.showFinanceSuccess=function(kind){
     const title=kind==='receipt'?'تم القبض بنجاح':'تم الصرف بنجاح';
     const old=document.getElementById('financeSuccessOverlay');if(old)old.remove();

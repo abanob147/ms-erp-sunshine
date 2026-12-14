@@ -1034,6 +1034,8 @@ function printRepCustomerStatement(){
 
 
 
+
+
 </body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
 }
 
@@ -2259,6 +2261,8 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     const b=[...document.querySelectorAll('#nav button')].find(x=>x.textContent.trim()===title);if(b)b.classList.add('active');
     ['dashboard','items','shipments','sales','customers','placeholder'].forEach(x=>{const n=el(x);if(n)n.classList.add('hidden')});
     el('pageTitle').textContent=title;el('placeholder').classList.remove('hidden');el('placeholder').classList.add('finance-page');el('placeholder').innerHTML=html;
+    /* Ensure requests are fetched whenever the finance page is first opened, not only on manual refresh. */
+    if(String(title||'').includes('الحسابات والخزينة')){Promise.resolve().then(()=>{if(typeof window.loadCashboxRequests==='function')window.loadCashboxRequests();});}
   }
   function accountLabel(type,id){if(type==='cash')return 'الخزينة النقدية';const b=financeBanks.find(x=>String(x.id)===String(id));return b?`${b.bank_name} — ${b.account_name||'بدون اسم'}`:'بنك غير محدد'}
   function calcBalances(){
@@ -2797,7 +2801,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     if(error){alert('تعذر حذف الشيك: '+error.message);return}await window.refreshChecksPage();
   };
   window.financeToggleFields=function(){const kind=el('finKind')?.value,src=el('finSourceType')?.value,target=el('finTargetType')?.value;if(!kind)return;el('finSourceBankBox').classList.toggle('hidden',src!=='bank');el('finTargetTypeBox').classList.toggle('hidden',kind!=='transfer');el('finTargetBankBox').classList.toggle('hidden',kind!=='transfer'||target!=='bank');el('finCustomerBox').classList.toggle('hidden',kind==='transfer')};
-  window.refreshFinancePage=async function(){try{await loadFinance();setPage('الحسابات والخزينة',financePageHtml());financeToggleFields();cashRequestDestinationChanged();await loadCashboxRequests();renderCheckAlertBadge()}catch(e){alert('تعذر تحديث الحسابات والخزينة: '+e.message)}};
+  window.refreshFinancePage=async function(){try{await loadFinance();setPage('الحسابات والخزينة',financePageHtml());financeToggleFields();cashRequestDestinationChanged();await loadCashboxRequests();await refreshCashApprovalBadge();renderCheckAlertBadge()}catch(e){alert('تعذر تحديث الحسابات والخزينة: '+e.message)}};
   window.editFinanceBank=async function(id){
     if(role!=='admin'){alert('تعديل حسابات البنوك متاح للمدير فقط');return}
     const bank=financeBanks.find(b=>String(b.id)===String(id));
@@ -2887,6 +2891,30 @@ $('invDate').value=new Date().toISOString().slice(0,10);connect();
     if(error){host.textContent='تعذر تحميل الطلبات: '+error.message+' — شغّل ملف SQL المرفق أولاً.';return}
     const rows=data||[];host.innerHTML='<div class="finance-table"><table><thead><tr><th>رقم</th><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>الوجهة</th><th>السبب</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>'+rows.map(r=>{const dest=r.destination_type==='company_bank'?(financeBanks.find(b=>String(b.id)===String(r.bank_account_id))?.bank_name||'حساب الشركة'):(r.destination_type==='external_bank'?'بنك آخر: '+(r.external_bank_name||'')+' — '+(r.beneficiary_name||''):'أخرى: '+(r.other_details||''));const status=r.status==='pending'?'قيد المراجعة':r.status==='approved'?'تمت الموافقة':r.status==='rejected'?'مرفوض':'محذوف';const own=String(r.created_by)===String(window.currentUserId||'');const canEdit=r.status==='pending'&&(role==='admin'||own);const actions=canEdit?`<button type="button" class="secondary" onclick="editCashboxRequest(${r.id})">تعديل</button> <button type="button" class="secondary" onclick="deleteCashboxRequest(${r.id})">حذف</button>`:'';const review=role==='admin'&&r.status==='pending'?`<button type="button" onclick="reviewCashboxRequest(${r.id},true)">موافقة وتنفيذ</button> <button type="button" class="secondary" onclick="reviewCashboxRequest(${r.id},false)">رفض</button>`:'';return `<tr><td>${r.id}</td><td>${safe(r.request_date)}</td><td>${r.request_kind==='full'?'خصم كامل':'خصم جزئي'}</td><td>${money(r.amount)}</td><td>${safe(dest)}</td><td>${safe(r.reason)}</td><td>${status}${r.rejection_reason?' — '+safe(r.rejection_reason):''}</td><td>${actions} ${review}</td></tr>`}).join('')+'</tbody></table></div>'+(rows.length?'':'لا توجد طلبات حتى الآن.');
     window.cashboxRequestsCache=rows;
+  };
+  // Manager approval notification: visible in the top bar with a live pending count.
+  window.refreshCashApprovalBadge=async function(){
+    if(role!=='admin'||!window.sb)return;
+    let btn=document.getElementById('cashApprovalBell');
+    if(!btn){
+      const actions=document.querySelector('#topuser .sunshine-topbar-actions');if(!actions)return;
+      btn=document.createElement('button');btn.id='cashApprovalBell';btn.type='button';btn.className='sunshine-icon-button sunshine-notification-button';btn.title='طلبات اعتماد الخصم والإيداع';btn.setAttribute('aria-label','طلبات اعتماد الخصم والإيداع');
+      btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v4l-2 3h18l-2-3v-4a7 7 0 0 0-7-7Z"/><path d="M9 20h6"/></svg><span class="sunshine-notification-label">الاعتمادات</span><span id="cashApprovalBellCount" class="sunshine-count" style="display:none">0</span>';
+      btn.addEventListener('click',()=>{const nav=[...document.querySelectorAll('#nav button')].find(x=>(x.textContent||'').includes('الحسابات والخزينة'));if(nav)nav.click();else if(typeof window.refreshFinancePage==='function')window.refreshFinancePage();});
+      const checks=document.getElementById('checksBell');if(checks&&checks.parentElement===actions)actions.insertBefore(btn,checks);else actions.insertBefore(btn,actions.firstChild);
+    }
+    const {count,error}=await sb.from('cashbox_requests').select('id',{count:'exact',head:true}).eq('status','pending');
+    if(error){const badge=document.getElementById('cashApprovalBellCount');if(badge){badge.textContent='!';badge.style.display='inline-flex';badge.title='تعذر تحديث عدد طلبات الاعتماد';}return;}
+    const badge=document.getElementById('cashApprovalBellCount');if(!badge)return;
+    const n=Number(count||0);badge.textContent=n>99?'99+':String(n);badge.style.display=n?'inline-flex':'none';btn.title=`طلبات اعتماد الخصم والإيداع: ${n} طلبات معلقة`;
+  };
+  window.startCashApprovalNotifications=function(){
+    if(role!=='admin'||!window.sb)return;
+    window.refreshCashApprovalBadge();
+    if(window.cashApprovalRealtime)try{sb.removeChannel(window.cashApprovalRealtime)}catch(e){}
+    try{window.cashApprovalRealtime=sb.channel('sunshine-cash-approval-notifications').on('postgres_changes',{event:'*',schema:'public',table:'cashbox_requests'},()=>{window.refreshCashApprovalBadge();if(document.getElementById('cashReqRows'))window.loadCashboxRequests();}).subscribe();}catch(e){}
+    if(window.cashApprovalPoll)clearInterval(window.cashApprovalPoll);
+    window.cashApprovalPoll=setInterval(()=>window.refreshCashApprovalBadge(),30000);
   };
   window.editCashboxRequest=function(id){const r=(window.cashboxRequestsCache||[]).find(x=>Number(x.id)===Number(id));if(!r)return;cashRequestEditingId=r.id;el('cashReqKind').value=r.request_kind;el('cashReqAmount').value=r.amount;el('cashReqDestination').value=r.destination_type;el('cashReqBank').value=r.bank_account_id||'';el('cashReqExternalBank').value=r.external_bank_name||'';el('cashReqBeneficiary').value=r.beneficiary_name||'';el('cashReqOtherDetails').value=r.other_details||'';el('cashReqReason').value=r.reason;el('cashReqDate').value=r.request_date;el('cashReqSubmitBtn').textContent='حفظ تعديل الطلب';cashRequestDestinationChanged();el('cashReqAmount').scrollIntoView({behavior:'smooth',block:'center'})};
   window.deleteCashboxRequest=async function(id){if(!confirm('هل تريد حذف الطلب؟'))return;const {error}=await sb.rpc('sunshine_cashbox_request_delete',{p_request_id:id});if(error){alert('تعذر حذف الطلب: '+error.message);return}await loadCashboxRequests()};
@@ -5495,3 +5523,14 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
 })();
 </script>
 </body></html>
+
+<script id="sunshine-cash-approval-startup">
+(function(){
+  function start(){
+    if(typeof window.startCashApprovalNotifications==='function')window.startCashApprovalNotifications();
+    else setTimeout(start,700);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(start,900));else setTimeout(start,900);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.refreshCashApprovalBadge==='function')window.refreshCashApprovalBadge();});
+})();
+</script>

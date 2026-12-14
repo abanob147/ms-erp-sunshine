@@ -2095,23 +2095,41 @@ window.printArchivedSale=async function(id){
  invoicePrintWindow('فاتورة مبيعات رقم '+sale.invoice_number,customerInfo,(details||[]).map(x=>({name:names.get(String(x.item_id))||('صنف '+x.item_id),qty:x.quantity,price:Number(x.unit_price||0).toFixed(2),total:Number(x.total||0).toFixed(2)})),['الإجمالي: '+Number(sale.total_amount||0).toFixed(2)+' جنيه','المدفوع: '+Number(sale.paid_amount||0).toFixed(2)+' جنيه','المتبقي: '+Number(sale.remaining_amount||0).toFixed(2)+' جنيه'],companyContact);
 };
 async function createArchivedSalePdf(id){
- if(typeof html2pdf==='undefined')throw new Error('تعذر تحميل أداة PDF. تأكد من اتصال الإنترنت.');
+ if(typeof html2pdf==='undefined'||typeof html2canvas==='undefined')throw new Error('تعذر تحميل أدوات إنشاء PDF والصورة. تأكد من اتصال الإنترنت ثم أعد المحاولة.');
  const {data:sale,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency').eq('id',id).single();
  if(error)throw error;
  const {data:details,error:de}=await sb.from('sale_items').select('item_id,quantity,unit_price,total').eq('sale_id',id);
  if(de)throw de;
  let customer=customersCache.find(c=>String(c.id)===String(sale.customer_id))||{};
- if(sale.customer_id!==null&&sale.customer_id!==undefined){const {data:c}=await sb.from('customers').select('name,phone,address').eq('id',sale.customer_id).maybeSingle();if(c)customer={...customer,...c};}
- const {data:company}=await sb.from('company_settings').select('phone,address').eq('id',1).maybeSingle();
+ if(sale.customer_id!==null&&sale.customer_id!==undefined){const {data:c,error:ce}=await sb.from('customers').select('name,phone,address').eq('id',sale.customer_id).maybeSingle();if(ce)throw ce;if(c)customer={...customer,...c};}
+ const {data:company,error:co}=await sb.from('company_settings').select('phone,address').eq('id',1).maybeSingle();
+ if(co)console.warn('تعذر تحميل بيانات الشركة:',co.message);
  const names=new Map(itemsCache.map(i=>[String(i.id),i.name]));
  const escPdf=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const currency=sale.currency==='USD'?'دولار أمريكي':'جنيه مصري';
  const root=document.createElement('div');
- root.dir='rtl';root.style.cssText='width:190mm;padding:8mm;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif;box-sizing:border-box';
- root.innerHTML=`<div style="text-align:center;border-bottom:3px solid #d41470;padding:12px 0"><h2 style="color:#a90d58;margin:0 0 8px">صن شاين للاستيراد والتصدير</h2><div>${escPdf(company?.phone?'هاتف الشركة: '+company.phone:'')} ${escPdf(company?.address?' | '+company.address:'')}</div></div><h2 style="text-align:center">فاتورة مبيعات رقم ${escPdf(sale.invoice_number)}</h2><p>العميل: ${escPdf(customer.name||'غير محدد')} | الهاتف: ${escPdf(customer.phone||'غير مسجل')} | العنوان: ${escPdf(customer.address||'غير مسجل')}</p><p>التاريخ: ${escPdf(sale.invoice_date)}</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="border:1px solid #777;padding:7px">الصنف</th><th style="border:1px solid #777;padding:7px">الكمية</th><th style="border:1px solid #777;padding:7px">سعر الوحدة</th><th style="border:1px solid #777;padding:7px">الإجمالي</th></tr></thead><tbody>${(details||[]).map(d=>`<tr><td style="border:1px solid #777;padding:7px">${escPdf(names.get(String(d.item_id))||('صنف '+d.item_id))}</td><td style="border:1px solid #777;padding:7px">${escPdf(d.quantity)}</td><td style="border:1px solid #777;padding:7px">${Number(d.unit_price||0).toFixed(2)}</td><td style="border:1px solid #777;padding:7px">${Number(d.total||0).toFixed(2)}</td></tr>`).join('')}</tbody></table><div style="margin-top:18px;line-height:2;font-weight:bold">الإجمالي: ${Number(sale.total_amount||0).toFixed(2)} ${currency}<br>المدفوع: ${Number(sale.paid_amount||0).toFixed(2)} ${currency}<br>المتبقي: ${Number(sale.remaining_amount||0).toFixed(2)} ${currency}</div><p style="margin-top:28px">شكراً لتعاملكم معنا.</p>`;
- const holder=document.createElement('div');holder.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1';holder.appendChild(root);document.body.appendChild(holder);
- try{const base='Sunshine_'+String(sale.invoice_number||id).replace(/[^a-zA-Z0-9_-]/g,'_');const canvas=await html2canvas(root,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:root.scrollWidth});const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));const filename=base+'.pdf';const blob=await html2pdf().set({margin:8,filename,image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#fff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).outputPdf('blob');return {blob,filename,imageBlob,imageFilename:base+'.png',sale,customer};}finally{holder.remove()}
+ root.dir='rtl';root.lang='ar';
+ root.style.cssText='width:190mm;min-height:20mm;padding:8mm;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif;box-sizing:border-box;direction:rtl;display:block;';
+ root.innerHTML=`<div style="text-align:center;border-bottom:3px solid #d41470;padding:12px 0"><h2 style="color:#a90d58;margin:0 0 8px;font-size:22px">صن شاين للاستيراد والتصدير</h2><div>${escPdf(company?.phone?'هاتف الشركة: '+company.phone:'')}${escPdf(company?.address?' | '+company.address:'')}</div></div><h2 style="text-align:center;margin:18px 0">فاتورة مبيعات رقم ${escPdf(sale.invoice_number)}</h2><div style="line-height:1.9;margin-bottom:14px"><div>العميل: ${escPdf(customer.name||'غير محدد')}</div><div>الهاتف: ${escPdf(customer.phone||'غير مسجل')}</div><div>العنوان: ${escPdf(customer.address||'غير مسجل')}</div><div>التاريخ: ${escPdf(sale.invoice_date)}</div></div><table style="width:100%;border-collapse:collapse;table-layout:fixed"><thead><tr><th style="border:1px solid #777;padding:8px;background:#fceaf2">الصنف</th><th style="border:1px solid #777;padding:8px;background:#fceaf2">الكمية</th><th style="border:1px solid #777;padding:8px;background:#fceaf2">سعر الوحدة</th><th style="border:1px solid #777;padding:8px;background:#fceaf2">الإجمالي</th></tr></thead><tbody>${(details||[]).map(d=>`<tr><td style="border:1px solid #777;padding:8px;overflow-wrap:anywhere">${escPdf(names.get(String(d.item_id))||('صنف '+d.item_id))}</td><td style="border:1px solid #777;padding:8px;text-align:center">${escPdf(d.quantity)}</td><td style="border:1px solid #777;padding:8px;text-align:center">${Number(d.unit_price||0).toFixed(2)}</td><td style="border:1px solid #777;padding:8px;text-align:center">${Number(d.total||0).toFixed(2)}</td></tr>`).join('')||'<tr><td colspan="4" style="border:1px solid #777;padding:8px;text-align:center">لا توجد أصناف مسجلة</td></tr>'}</tbody></table><div style="margin:18px 0 0 auto;width:75%;line-height:2;font-weight:bold"><div>الإجمالي: ${Number(sale.total_amount||0).toFixed(2)} ${currency}</div><div>المدفوع: ${Number(sale.paid_amount||0).toFixed(2)} ${currency}</div><div>المتبقي: ${Number(sale.remaining_amount||0).toFixed(2)} ${currency}</div></div><p style="margin-top:28px;text-align:center">شكراً لتعاملكم معنا.</p>`;
+ // Keep the capture element inside the viewport. The previous version placed it
+ // 10,000px off-screen, which can produce blank/partial html2canvas and PDF output.
+ const holder=document.createElement('div');
+ holder.style.cssText='position:fixed;left:0;top:0;width:210mm;max-width:100vw;background:#fff;z-index:2147483000;pointer-events:none;';
+ holder.appendChild(root);document.body.appendChild(holder);
+ try{
+  if(document.fonts?.ready)await document.fonts.ready;
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const base='Sunshine_'+String(sale.invoice_number||id).replace(/[^a-zA-Z0-9_-]/g,'_');
+  const canvas=await html2canvas(root,{scale:2,useCORS:true,allowTaint:false,backgroundColor:'#fff',logging:false,windowWidth:Math.max(root.scrollWidth,800),windowHeight:Math.max(root.scrollHeight,600),scrollX:0,scrollY:0});
+  if(!canvas.width||!canvas.height)throw new Error('تعذر التقاط محتوى الفاتورة.');
+  const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));
+  const filename=base+'.pdf';
+  const blob=await html2pdf().set({margin:8,filename,image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,allowTaint:false,backgroundColor:'#fff',logging:false,scrollX:0,scrollY:0},pagebreak:{mode:['css','legacy']},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).outputPdf('blob');
+  if(!blob||blob.size<1000)throw new Error('تم إنشاء ملف PDF فارغ. أعد المحاولة بعد تحديث الصفحة.');
+  return {blob,filename,imageBlob,imageFilename:base+'.png',sale,customer};
+ }finally{holder.remove();}
 }
+
 window.sendArchivedSalePdfToPhone=async function(id){
  const popup=window.open('about:blank','_blank');
  try{
@@ -5442,20 +5460,33 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
 </script>
 <script>
 // Manager-only correction UI. Authorization is enforced again inside the Supabase RPC.
-// حذف حركة كشف حساب العميل: المدير فقط، والتنفيذ الفعلي عبر RPC محمي في قاعدة البيانات.
 window.adminDeleteCustomerTransaction = async function(rowId) {
-  if (typeof role === 'undefined' || role !== 'admin') { alert('حذف حركات كشف الحساب متاح للمدير فقط.'); return; }
-  if (!window.sb || !rowId) { alert('تعذر الاتصال بقاعدة البيانات أو رقم الحركة غير صحيح.'); return; }
-  if (!confirm('هل تريد حذف هذه الحركة من كشف حساب العميل؟\nيجب أن تقوم قاعدة البيانات بعكس أثر الحركة المالي وتحديث الرصيد. لا يمكن التراجع عن الحذف.')) return;
+  if (typeof role === 'undefined' || role !== 'admin') {
+    alert('حذف حركات كشف الحساب متاح للمدير فقط.');
+    return;
+  }
+  if (!window.sb || !rowId || !Number.isSafeInteger(Number(rowId))) {
+    alert('تعذر الاتصال بقاعدة البيانات أو رقم الحركة غير صحيح.');
+    return;
+  }
+  if (!confirm('هل تريد حذف هذه الحركة من كشف حساب العميل؟\nلن يتم حذف الفواتير أو السندات المرتبطة بهذه الحركة.')) return;
   try {
-    const { data, error } = await sb.rpc('admin_delete_customer_transaction', { p_id: Number(rowId) });
-    if (error) throw error;
+    const { data, error } = await window.sb.schema('public').rpc('admin_delete_customer_transaction', {
+      p_id: Number(rowId)
+    });
+    if (error) {
+      const detail = error.message || String(error);
+      if (/schema cache|could not find the function|function .* not found/i.test(detail)) {
+        throw new Error("قاعدة البيانات لا تعرض الدالة عبر واجهة API حتى الآن. تأكد أن ملف البرنامج متصل بنفس مشروع Supabase الذي أنشأت فيه الدالة، ثم نفّذ NOTIFY pgrst, 'reload schema'; في SQL Editor. التفاصيل: " + detail);
+      }
+      throw error;
+    }
     if (!data || data.success !== true) throw new Error(data?.message || 'لم تؤكد قاعدة البيانات نجاح الحذف.');
-    alert('تم حذف الحركة وتحديث كشف الحساب بنجاح.');
+    alert('تم حذف الحركة بنجاح. سيتم تحديث كشف الحساب.');
     if (typeof window.loadCustomerStatement === 'function') await window.loadCustomerStatement();
     if (typeof window.loadAggregateCustomerDebts === 'function') await window.loadAggregateCustomerDebts();
   } catch (e) {
-    alert('تعذر حذف الحركة: ' + (e?.message || e) + '\nتأكد من إنشاء دالة SQL باسم admin_delete_customer_transaction قبل استخدام الزر.');
+    alert('تعذر حذف الحركة: ' + (e?.message || e));
   }
 };
 

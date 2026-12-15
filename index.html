@@ -1498,8 +1498,15 @@ function findExistingInvoiceCustomer(name,phone){
  return {customer:null,ambiguous:false};
 }
 function clearInvoiceCustomerSelection(){const sel=$('customerSelect');if(sel)sel.value='';}
-function filterSalesSelect(selectId,query){const sel=$(selectId);if(!sel)return;const q=normalizeSalesSearch(query);Array.from(sel.options).forEach((option,index)=>{option.hidden=index!==0&&!!q&&!normalizeSalesSearch(option.textContent).includes(q)});if(sel.selectedOptions.length&&sel.selectedOptions[0].hidden)sel.value='';
- // لا تحدد العميل تلقائيًا أثناء الكتابة؛ يتم الاختيار فقط عند الضغط على الاسم من القائمة المنسدلة.
+function filterSalesSelect(selectId,query){
+ const sel=$(selectId);if(!sel)return;
+ const q=normalizeSalesSearch(query);
+ // البحث هنا للفلترة وعرض الاقتراحات فقط؛ لا نختار العميل تلقائياً أثناء الكتابة.
+ // يظل الاختيار حصراً عند ضغط المستخدم على اسم العميل من القائمة.
+ Array.from(sel.options).forEach((option,index)=>{
+  option.hidden=index!==0&&!!q&&!normalizeSalesSearch(option.textContent).includes(q);
+ });
+ if(sel.selectedOptions.length&&sel.selectedOptions[0].hidden)sel.value='';
 }
 function refreshInvoiceItemLists(){document.querySelectorAll('.invoice-product').forEach(sel=>{const old=sel.value;const oldItem=old!==''?itemsCache[Number(old)]:null;const eligible=itemsCache.map((x,i)=>({x,i})).filter(v=>itemHasApprovedPrices(v.x)&&(!v.x.is_archived||String(v.i)===String(old)||String(v.x.id)===String(oldItem?.id)));sel.innerHTML='<option value="">-- اختر صنفًا مسعّرًا من المخزون --</option>'+eligible.map(({x,i})=>`<option value="${i}">${esc(x.name)}${x.sku?' - '+esc(x.sku):''}${x.is_archived?' (مؤرشف - فاتورة سابقة)':''}</option>`).join('');if(old!=='')sel.value=old;const search=sel.previousElementSibling;if(search&&search.classList.contains('invoice-product-search'))filterSalesSelect(sel.id,search.value)})}
 async function loadCustomers(){refreshCustomerRepOptions();if(!sb)return;const {data,error}=await sb.from('customers').select('*').order('name');if(error){customersCache=[];$('custrows').innerHTML='<tr><td colspan="6">تعذر تحميل العملاء: '+esc(error.message)+' — تأكد من وجود جدول العملاء.</td></tr>';$('customerSelect').innerHTML='<option value="">-- لا توجد قائمة عملاء متاحة --</option>';return}customersCache=(data||[]).filter(c=>c.customer_type!=='sales_rep'&&(!currentSalesRep||String(c.sales_rep_id)===String(currentSalesRep.id)));await loadCustomerOpeningBalances();$('custrows').innerHTML=customersCache.map(c=>{const hasLoc=Number.isFinite(Number(c.location_latitude))&&Number.isFinite(Number(c.location_longitude))&&c.location_latitude!==null&&c.location_longitude!==null;const loc=hasLoc?`<a href="https://www.google.com/maps?q=${encodeURIComponent(c.location_latitude+','+c.location_longitude)}" target="_blank" rel="noopener">فتح الموقع (${Number(c.location_latitude).toFixed(6)}, ${Number(c.location_longitude).toFixed(6)})</a>`:'—';return `<tr><td>${esc(c.name)}${customerOpeningDebtHtml(c.id)}</td><td>${esc(c.phone||'')}</td><td>${esc(c.address||'')}</td><td>${loc}</td><td>${esc(salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—')}</td><td>${['admin','employee'].includes(role)?`<button type="button" style="background:#a90d58" onclick="addCustomerOpeningDebt('${String(c.id)}')">إضافة مديونية سابقة</button>`:''} ${role==='admin'?`<button type="button" style="background:#a11" onclick="deleteCustomer('${String(c.id)}')">حذف نهائي</button>`:''} <button type="button" class="secondary" onclick="editCustomer('${String(c.id)}')">تعديل</button> <button type="button" style="background:#168b55" onclick="chatWhatsAppForCustomer('${String(c.id)}')">واتساب</button></td></tr>`}).join('');$('customerSelect').innerHTML='<option value="">-- اختر العميل --</option>'+customersCache.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('')}
@@ -5578,10 +5585,6 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
 
 <style id="sunshine-global-autocomplete-style">
 .sunshine-autocomplete-wrap{position:relative!important;width:100%;min-width:0}
-.sunshine-autocomplete-wrap>input{padding-left:38px!important}
-.sunshine-autocomplete-clear{position:absolute;left:7px;top:50%;transform:translateY(-50%);z-index:1000001;width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:#64748b;font-size:20px;line-height:1;cursor:pointer;display:none;padding:0}
-.sunshine-autocomplete-clear.show{display:block}
-.sunshine-autocomplete-clear:hover{background:#f1f5f9;color:#b00058}
 .sunshine-autocomplete-list{position:absolute;top:calc(100% + 4px);right:0;left:0;z-index:1000000;max-height:270px;overflow:auto;background:#fff;border:1px solid #d7cbd1;border-radius:10px;box-shadow:0 10px 28px rgba(25,20,30,.16);padding:4px;display:none;text-align:right;direction:rtl}
 .sunshine-autocomplete-list.show{display:block}
 .sunshine-autocomplete-option{display:block;width:100%;padding:10px 12px;border:0;border-bottom:1px solid #f0e9ed;border-radius:7px;background:#fff;color:#25212a;text-align:right;font:inherit;cursor:pointer;line-height:1.5}
@@ -5604,14 +5607,6 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
   if(input.classList.contains('invoice-product-search'))return input.nextElementSibling?.matches('select')?input.nextElementSibling:null;
   const inline=input.getAttribute('oninput')||'';
   if(inline.includes('filterSalesSelect'))return input.nextElementSibling?.matches('select')?input.nextElementSibling:null;
-  // دعم حقول البحث الإضافية المرتبطة بقائمة اختيار داخل نفس مجموعة الحقل،
-  // مع ترك فلاتر الجداول وحقول البحث ذات النتائج المخصصة كما هي.
-  if(input.id==='returnCustomerSearch'||input.id==='returnInvoiceSearch')return null;
-  if(input.type==='search' && /filter|search/i.test(inline)){
-   const group=input.closest('.grid > div, .finance-form > div, .invoice-fields > div, .form-group, .field')||input.parentElement;
-   const candidate=group?.querySelector('select');
-   if(candidate && candidate.id && candidate.id!==input.id)return candidate;
-  }
   return null;
  }
  function ensureList(input){
@@ -5620,9 +5615,6 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
    wrap=document.createElement('div');wrap.className='sunshine-autocomplete-wrap';
    input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);
   }
-  let clear=wrap.querySelector('.sunshine-autocomplete-clear');
-  if(!clear){clear=document.createElement('button');clear.type='button';clear.className='sunshine-autocomplete-clear';clear.setAttribute('aria-label','مسح البحث');clear.textContent='×';wrap.appendChild(clear);}
-  clear.classList.toggle('show',!!input.value);
   let list=wrap.querySelector('.sunshine-autocomplete-list');
   if(!list){list=document.createElement('div');list.className='sunshine-autocomplete-list';list.setAttribute('role','listbox');wrap.appendChild(list);}
   return list;
@@ -5631,7 +5623,6 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
  function render(input){
   const select=selectFor(input); if(!select)return;
   const list=ensureList(input),q=norm(input.value);
-  const clear=input.parentElement?.querySelector('.sunshine-autocomplete-clear');if(clear)clear.classList.toggle('show',!!input.value);
   const opts=Array.from(select.options).filter(o=>o.value!==''&&(!q||norm((o.dataset.search||'')+' '+o.textContent).includes(q)));
   const limited=opts.slice(0,10);
   if(!q){closeList(list);return;}
@@ -5652,8 +5643,6 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
  }
  document.addEventListener('input',e=>{const input=e.target;if(input instanceof HTMLInputElement&&selectFor(input))render(input);});
  document.addEventListener('click',e=>{
-  const clear=e.target.closest('.sunshine-autocomplete-clear');
-  if(clear){const wrap=clear.closest('.sunshine-autocomplete-wrap');const input=wrap?.querySelector('input');if(input){input.value='';clear.classList.remove('show');const list=wrap.querySelector('.sunshine-autocomplete-list');closeList(list);input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}return;}
   const option=e.target.closest('.sunshine-autocomplete-option');
   if(option){const wrap=option.closest('.sunshine-autocomplete-wrap');const input=wrap?.querySelector('input');if(input){e.preventDefault();choose(input,option.dataset.value);}return;}
   document.querySelectorAll('.sunshine-autocomplete-list.show').forEach(list=>{if(!list.parentElement?.contains(e.target))closeList(list);});

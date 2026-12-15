@@ -4125,15 +4125,19 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
 
 function printInvoiceDocument(printWindow=null,snapshotHtml=null){
  const source=document.getElementById('invoicePrint');
- if(!source){alert('تعذر العثور على بيانات الفاتورة.');return}
+ if(!source){msg('salesmsg','تعذر العثور على بيانات الفاتورة للطباعة.',false);return false}
  const w=printWindow||window.open('','_blank','width=980,height=760');
- if(!w){alert('اسمح بفتح النوافذ المنبثقة لطباعة الفاتورة ثم أعد المحاولة.');return}
+ if(!w){msg('salesmsg','تم حفظ الفاتورة، لكن المتصفح منع نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',false);return false}
  try{
   const html=snapshotHtml||captureInvoiceSnapshotHtml();
+  // Trigger printing on load, with a fallback for browsers that complete document.write early.
+  const printScript='<script>(()=>{let started=false;const start=()=>{if(started)return;started=true;setTimeout(()=>{try{window.focus();window.print()}catch(e){console.error("Automatic invoice print failed",e)}},500)};if(document.readyState==="complete")start();else window.addEventListener("load",start,{once:true});setTimeout(start,1800)})();<\\/script>';
   w.document.open();
-  w.document.write(html.replace('</body>','<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));<\\/script></body>'));
+  w.document.write(html.replace('</body>',printScript+'</body>'));
   w.document.close();
- }catch(e){try{w.close()}catch(_){}alert('تعذر تجهيز طباعة الفاتورة: '+(e.message||e))}
+  try{w.focus()}catch(_){}
+  return true;
+ }catch(e){try{w.close()}catch(_){}msg('salesmsg','تم حفظ الفاتورة، لكن تعذر تجهيز نافذة الطباعة: '+(e.message||e),false);return false}
 }
 function repReturnTypeChanged(){
  const company=$('repReturnType')?.value==='company';

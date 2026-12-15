@@ -1893,6 +1893,11 @@ html,body{width:100%;min-height:100%;margin:0;background:#fff!important;color:#1
 #invoicePrint .invoice-notes label{display:block!important;font-weight:800!important}
 #invoicePrint .invoice-notes .print-field-value{display:block!important;min-height:8mm!important}
 #invoicePrint .no-print,#invoicePrint button,#invoicePrint .sales-search-field,#invoicePrint .invoice-product-search,#invoicePrint input[type=search],#invoicePrint .customer-tools,#invoicePrint .invoice-actions{display:none!important}
+#invoicePrint .invoice-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important;justify-items:stretch!important;gap:5mm 9mm!important}
+#invoicePrint .invoice-fields>div{min-width:0!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;text-align:right!important}
+#invoicePrint .invoice-fields label{width:100%!important;text-align:right!important}
+#invoicePrint .print-field-value{width:auto!important;text-align:right!important;min-height:0!important}
+#invoicePrint .invoice-total{margin-right:0!important;margin-left:auto!important}
 @media print{html,body{height:auto!important;overflow:visible!important}#invoicePrint{width:186mm!important;max-width:186mm!important;margin:0 auto!important}#invoicePrint .scroll{overflow:visible!important}}
 `;
  headParts.push('<style>'+snapshotCss+'</style>');
@@ -1994,8 +1999,8 @@ async function saveInvoice(){
       const newCustomer={name:typedName,phone:typedPhone||null,address:$('invAddress').value.trim()||null};
       const createdCustomer=await sb.from('customers').insert(newCustomer).select('id').single();
       if(createdCustomer.error){if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();msg('salesmsg','تعذر تسجيل العميل الجديد: '+createdCustomer.error.message,false);return}
-      customerId=Number(createdCustomer.data.id);await loadCustomers();
-      const newIndex=customersCache.findIndex(c=>String(c.id)===String(customerId));if(newIndex>=0)$('customerSelect').value=String(newIndex);
+      customerId=Number(createdCustomer.data.id);
+      // لا نعيد تحميل قائمة العملاء بالكامل قبل حفظ الفاتورة؛ بيانات العميل موجودة بالفعل في النموذج.
     }
   }
   if(!pendingSaleRequestId)pendingSaleRequestId=newSaleRequestId();
@@ -2065,10 +2070,11 @@ async function saveInvoice(){
       console.error('Invoice snapshot save/capture failed:',snapshotError);
       msg('salesmsg','تم حفظ الفاتورة وتجهيز الطباعة، لكن تعذر حفظ نسخة التصميم للأرشيف: '+(snapshotError.message||snapshotError),true);
     }
-    await loadItems();await loadSalesArchive();
     $('invPaid').value='0';if($('invNotes'))$('invNotes').value='';$('invoiceRows').innerHTML='';addInvoiceRow();
     $('customerSelect').value='';$('invCustomer').value='';$('invPhone').value='';$('invAddress').value='';
-    await loadNextInvoiceNumber();calcInvoice();
+    calcInvoice();
+    // تحميل المخزون والأرشيف ورقم الفاتورة التالية بالتوازي بدل انتظار كل طلب منفردًا.
+    await Promise.allSettled([loadItems(), loadSalesArchive(), loadNextInvoiceNumber()]);
   }catch(err){if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();msg('salesmsg','لم يتم حفظ الفاتورة: '+(err.message||String(err))+' — لم يتم اعتماد خصم جزئي. يمكنك إعادة المحاولة بأمان.',false)}
   finally{if(button){button.disabled=false;button.textContent='حفظ الفاتورة'}}
 }

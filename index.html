@@ -1979,38 +1979,24 @@ async function saveInvoice(){
   const total=lines.reduce((sum,x)=>sum+x.quantity*x.unit_price,0),paid=Number($('invPaid').value||0);let invoiceNo=$('invNo').value.trim();
   if(!invoiceNo){msg('salesmsg','اكتب رقم الفاتورة',false);return}
   if(!Number.isFinite(paid)||paid<0||paid>total){msg('salesmsg','المدفوع يجب أن يكون بين صفر وإجمالي الفاتورة',false);return}
+  // لا تُقبل الفاتورة إلا بعميل اختير فعلياً من قائمة العملاء المسجلين.
+  // هذا التحقق موحد لكل الأدوار: المدير والموظف ومندوب المبيعات.
+  const selectedCustomerIndex=$('customerSelect')?.value ?? '';
+  const selectedCustomer=selectedCustomerIndex!=='' ? customersCache[Number(selectedCustomerIndex)] : null;
+  if(!selectedCustomer || selectedCustomer.id===undefined || selectedCustomer.id===null || !Number.isFinite(Number(selectedCustomer.id))){
+    msg('salesmsg','لا يمكن حفظ الفاتورة بدون اختيار عميل مسجل من قائمة «اختيار عميل مسجل». كتابة الاسم أو رقم الهاتف يدوياً لا تكفي.',false);
+    $('customerSelect')?.focus();
+    return;
+  }
+  const customerId=Number(selectedCustomer.id);
+  // مزامنة بيانات العميل المعتمد في حقول الفاتورة لمنع اختلاف الاسم والهاتف عن السجل المختار.
+  $('invCustomer').value=selectedCustomer.name||'';
+  $('invPhone').value=selectedCustomer.phone||'';
+  $('invAddress').value=selectedCustomer.address||'';
   // Open the print window during the original click gesture so browsers do not block automatic printing after the async save.
   let autoPrintWindow=window.open('','_blank','width=980,height=760');
-  if(autoPrintWindow){autoPrintWindow.document.open();autoPrintWindow.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>جاري تجهيز الفاتورة</title><body style="font-family:Arial,Tahoma;text-align:center;padding:40px">تم حفظ الفاتورة؟ جارٍ تجهيز الطباعة...</body></html>');autoPrintWindow.document.close();}
+  if(autoPrintWindow){autoPrintWindow.document.open();autoPrintWindow.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>جاري تجهيز الفاتورة</title><body style="font-family:Arial,Tahoma;text-align:center;padding:40px">جارٍ تجهيز الفاتورة للطباعة...</body></html>');autoPrintWindow.document.close();}
   else {msg('salesmsg','سيتم حفظ الفاتورة، لكن يجب السماح بالنوافذ المنبثقة ليتم فتح الطباعة تلقائيًا.',true);}
-  let customerId=null;
-  const selectedCustomerIndex=$('customerSelect').value;
-  if(selectedCustomerIndex!==''){
-    const customer=customersCache[Number(selectedCustomerIndex)];
-    if(customer&&customer.id!==undefined&&customer.id!==null)customerId=Number(customer.id);
-  }else if($('invCustomer').value.trim()){
-    const typedName=$('invCustomer').value.trim(),typedPhone=$('invPhone').value.trim();
-    // Reuse the original customer record when the invoice name/phone already exists.
-    const existing=findExistingInvoiceCustomer(typedName,typedPhone);
-    if(existing.ambiguous){
-      if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();
-      msg('salesmsg','يوجد أكثر من عميل بنفس الاسم أو رقم الهاتف. اختر العميل الصحيح من قائمة «اختيار عميل مسجل» قبل حفظ الفاتورة حتى لا تختلط الحسابات.',false);return;
-    }
-    if(existing.customer){
-      customerId=Number(existing.customer.id);
-      const existingIndex=customersCache.findIndex(c=>String(c.id)===String(existing.customer.id));
-      if(existingIndex>=0)$('customerSelect').value=String(existingIndex);
-      $('invCustomer').value=existing.customer.name||typedName;
-      $('invPhone').value=existing.customer.phone||typedPhone;
-      $('invAddress').value=existing.customer.address||$('invAddress').value;
-    }else{
-      const newCustomer={name:typedName,phone:typedPhone||null,address:$('invAddress').value.trim()||null};
-      const createdCustomer=await sb.from('customers').insert(newCustomer).select('id').single();
-      if(createdCustomer.error){if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();msg('salesmsg','تعذر تسجيل العميل الجديد: '+createdCustomer.error.message,false);return}
-      customerId=Number(createdCustomer.data.id);
-      // لا نعيد تحميل قائمة العملاء بالكامل قبل حفظ الفاتورة؛ بيانات العميل موجودة بالفعل في النموذج.
-    }
-  }
   if(!pendingSaleRequestId)pendingSaleRequestId=newSaleRequestId();
   if(button){button.disabled=true;button.textContent='جارٍ الحفظ...'}
   msg('salesmsg','جارٍ حفظ الفاتورة وتحديث المخزون...',true);

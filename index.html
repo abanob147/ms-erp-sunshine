@@ -616,7 +616,7 @@ function toggleSunshinePassword(button){
 <div class="invoice-fields">
 <div class="sales-search-field"><label>اختيار عميل مسجل</label><input id="customerSearch" type="search" placeholder="ابحث باسم العميل أو رقم الهاتف..." autocomplete="off" oninput="filterSalesSelect('customerSelect',this.value)"><select id="customerSelect" onchange="chooseCustomer()"><option value="">-- اختر العميل --</option></select></div>
 <div><label>مندوب المبيعات المسؤول</label><select id="invoiceSalesRep"><option value="">-- بدون مندوب --</option></select></div>
-<div><label>أو اسم العميل</label><input id="invCustomer" placeholder="اسم العميل"></div>
+<div><label>أو اسم العميل</label><input id="invCustomer" placeholder="اسم العميل" oninput="clearInvoiceCustomerSelection()"></div>
 <div><label>رقم الهاتف</label><input id="invPhone" placeholder="رقم الهاتف"></div>
 <div><label>العنوان</label><input id="invAddress" placeholder="عنوان العميل"></div>
 <div><label>العملة</label><select id="invCurrency"><option value="EGP">جنيه مصري</option></select></div>
@@ -1486,8 +1486,21 @@ function printRepCustodyPDF(){
 </body></html>`);
  w.document.close();
 }
-function normalizeSalesSearch(value){return String(value||'').toLocaleLowerCase('ar').normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').trim()}
-function filterSalesSelect(selectId,query){const sel=$(selectId);if(!sel)return;const q=normalizeSalesSearch(query);Array.from(sel.options).forEach((option,index)=>{option.hidden=index!==0&&!!q&&!normalizeSalesSearch(option.textContent).includes(q)});if(sel.selectedOptions.length&&sel.selectedOptions[0].hidden)sel.value=''}
+function normalizeSalesSearch(value){return String(value||'').toLocaleLowerCase('ar').normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[\s\u200f\u200e]+/g,' ').trim()}
+function normalizeInvoicePhone(value){return String(value||'').replace(/[^0-9]/g,'').replace(/^0020/,'20').replace(/^0/,'20')}
+function findExistingInvoiceCustomer(name,phone){
+ const n=normalizeSalesSearch(name),p=normalizeInvoicePhone(phone);
+ if(!n&&!p)return {customer:null,ambiguous:false};
+ let matches=n?customersCache.filter(c=>normalizeSalesSearch(c.name)===n):[];
+ if(matches.length>1)return {customer:null,ambiguous:true};
+ if(matches.length===1)return {customer:matches[0],ambiguous:false};
+ if(p){matches=customersCache.filter(c=>normalizeInvoicePhone(c.phone)===p);if(matches.length>1)return {customer:null,ambiguous:true};if(matches.length===1)return {customer:matches[0],ambiguous:false};}
+ return {customer:null,ambiguous:false};
+}
+function clearInvoiceCustomerSelection(){const sel=$('customerSelect');if(sel)sel.value='';}
+function filterSalesSelect(selectId,query){const sel=$(selectId);if(!sel)return;const q=normalizeSalesSearch(query);Array.from(sel.options).forEach((option,index)=>{option.hidden=index!==0&&!!q&&!normalizeSalesSearch(option.textContent).includes(q)});if(sel.selectedOptions.length&&sel.selectedOptions[0].hidden)sel.value='';
+ if(selectId==='customerSelect'&&q){const exact=findExistingInvoiceCustomer(query,'');if(exact.customer){const idx=customersCache.findIndex(c=>String(c.id)===String(exact.customer.id));if(idx>=0){sel.value=String(idx);chooseCustomer();}}}
+}
 function refreshInvoiceItemLists(){document.querySelectorAll('.invoice-product').forEach(sel=>{const old=sel.value;const oldItem=old!==''?itemsCache[Number(old)]:null;const eligible=itemsCache.map((x,i)=>({x,i})).filter(v=>itemHasApprovedPrices(v.x)&&(!v.x.is_archived||String(v.i)===String(old)||String(v.x.id)===String(oldItem?.id)));sel.innerHTML='<option value="">-- اختر صنفًا مسعّرًا من المخزون --</option>'+eligible.map(({x,i})=>`<option value="${i}">${esc(x.name)}${x.sku?' - '+esc(x.sku):''}${x.is_archived?' (مؤرشف - فاتورة سابقة)':''}</option>`).join('');if(old!=='')sel.value=old;const search=sel.previousElementSibling;if(search&&search.classList.contains('invoice-product-search'))filterSalesSelect(sel.id,search.value)})}
 async function loadCustomers(){refreshCustomerRepOptions();if(!sb)return;const {data,error}=await sb.from('customers').select('*').order('name');if(error){customersCache=[];$('custrows').innerHTML='<tr><td colspan="6">تعذر تحميل العملاء: '+esc(error.message)+' — تأكد من وجود جدول العملاء.</td></tr>';$('customerSelect').innerHTML='<option value="">-- لا توجد قائمة عملاء متاحة --</option>';return}customersCache=(data||[]).filter(c=>c.customer_type!=='sales_rep'&&(!currentSalesRep||String(c.sales_rep_id)===String(currentSalesRep.id)));await loadCustomerOpeningBalances();$('custrows').innerHTML=customersCache.map(c=>{const hasLoc=Number.isFinite(Number(c.location_latitude))&&Number.isFinite(Number(c.location_longitude))&&c.location_latitude!==null&&c.location_longitude!==null;const loc=hasLoc?`<a href="https://www.google.com/maps?q=${encodeURIComponent(c.location_latitude+','+c.location_longitude)}" target="_blank" rel="noopener">فتح الموقع (${Number(c.location_latitude).toFixed(6)}, ${Number(c.location_longitude).toFixed(6)})</a>`:'—';return `<tr><td>${esc(c.name)}${customerOpeningDebtHtml(c.id)}</td><td>${esc(c.phone||'')}</td><td>${esc(c.address||'')}</td><td>${loc}</td><td>${esc(salesRepsCache.find(r=>String(r.id)===String(c.sales_rep_id))?.name||'—')}</td><td>${['admin','employee'].includes(role)?`<button type="button" style="background:#a90d58" onclick="addCustomerOpeningDebt('${String(c.id)}')">إضافة مديونية سابقة</button>`:''} ${role==='admin'?`<button type="button" style="background:#a11" onclick="deleteCustomer('${String(c.id)}')">حذف نهائي</button>`:''} <button type="button" class="secondary" onclick="editCustomer('${String(c.id)}')">تعديل</button> <button type="button" style="background:#168b55" onclick="chatWhatsAppForCustomer('${String(c.id)}')">واتساب</button></td></tr>`}).join('');$('customerSelect').innerHTML='<option value="">-- اختر العميل --</option>'+customersCache.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.phone?' - '+esc(c.phone):''}</option>`).join('')}
 
@@ -1954,15 +1967,32 @@ async function saveInvoice(){
   if(autoPrintWindow){autoPrintWindow.document.open();autoPrintWindow.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>جاري تجهيز الفاتورة</title><body style="font-family:Arial,Tahoma;text-align:center;padding:40px">تم حفظ الفاتورة؟ جارٍ تجهيز الطباعة...</body></html>');autoPrintWindow.document.close();}
   else {msg('salesmsg','سيتم حفظ الفاتورة، لكن يجب السماح بالنوافذ المنبثقة ليتم فتح الطباعة تلقائيًا.',true);}
   let customerId=null;
-  if($('customerSelect').value!==''){
-    const customer=customersCache[Number($('customerSelect').value)];
+  const selectedCustomerIndex=$('customerSelect').value;
+  if(selectedCustomerIndex!==''){
+    const customer=customersCache[Number(selectedCustomerIndex)];
     if(customer&&customer.id!==undefined&&customer.id!==null)customerId=Number(customer.id);
   }else if($('invCustomer').value.trim()){
-    const newCustomer={name:$('invCustomer').value.trim(),phone:$('invPhone').value.trim()||null,address:$('invAddress').value.trim()||null};
-    const createdCustomer=await sb.from('customers').insert(newCustomer).select('id').single();
-    if(createdCustomer.error){if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();msg('salesmsg','تعذر تسجيل العميل الجديد: '+createdCustomer.error.message,false);return}
-    customerId=Number(createdCustomer.data.id);await loadCustomers();
-    const newIndex=customersCache.findIndex(c=>String(c.id)===String(customerId));if(newIndex>=0)$('customerSelect').value=String(newIndex);
+    const typedName=$('invCustomer').value.trim(),typedPhone=$('invPhone').value.trim();
+    // Reuse the original customer record when the invoice name/phone already exists.
+    const existing=findExistingInvoiceCustomer(typedName,typedPhone);
+    if(existing.ambiguous){
+      if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();
+      msg('salesmsg','يوجد أكثر من عميل بنفس الاسم أو رقم الهاتف. اختر العميل الصحيح من قائمة «اختيار عميل مسجل» قبل حفظ الفاتورة حتى لا تختلط الحسابات.',false);return;
+    }
+    if(existing.customer){
+      customerId=Number(existing.customer.id);
+      const existingIndex=customersCache.findIndex(c=>String(c.id)===String(existing.customer.id));
+      if(existingIndex>=0)$('customerSelect').value=String(existingIndex);
+      $('invCustomer').value=existing.customer.name||typedName;
+      $('invPhone').value=existing.customer.phone||typedPhone;
+      $('invAddress').value=existing.customer.address||$('invAddress').value;
+    }else{
+      const newCustomer={name:typedName,phone:typedPhone||null,address:$('invAddress').value.trim()||null};
+      const createdCustomer=await sb.from('customers').insert(newCustomer).select('id').single();
+      if(createdCustomer.error){if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();msg('salesmsg','تعذر تسجيل العميل الجديد: '+createdCustomer.error.message,false);return}
+      customerId=Number(createdCustomer.data.id);await loadCustomers();
+      const newIndex=customersCache.findIndex(c=>String(c.id)===String(customerId));if(newIndex>=0)$('customerSelect').value=String(newIndex);
+    }
   }
   if(!pendingSaleRequestId)pendingSaleRequestId=newSaleRequestId();
   if(button){button.disabled=true;button.textContent='جارٍ الحفظ...'}

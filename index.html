@@ -1614,31 +1614,36 @@ async function deleteCustomer(id){if(role!=='admin'){msg('custmsg','غير مص�
 function normalizeWhatsAppPhone(value){let p=String(value||'').replace(/[^0-9]/g,'');if(p.startsWith('00'))p=p.slice(2);if(p.startsWith('0'))p='20'+p.slice(1);return p}
 function chatWhatsAppForCustomer(id){const c=customersCache.find(x=>String(x.id)===String(id));if(!c)return;chatWhatsApp(c.phone,c.name)}
 function chatWhatsApp(phone,name){const p=normalizeWhatsAppPhone(phone);if(!p){alert('أضف رقم هاتف العميل أولًا مع مفتاح الدولة إذا كان خارج مصر.');return}const message='مرحبًا '+(name||'')+'، تحياتنا من صن شاين للاستيراد والتصدير.';window.open('https://wa.me/'+p+'?text='+encodeURIComponent(message),'_blank','noopener')}
-// إنشاء نسخة PDF فعلية من الفاتورة الحالية ثم فتح محادثة واتساب المطلوبة.
-async function createCurrentInvoicePdf(){
- if(typeof html2pdf==='undefined')throw new Error('تعذر تحميل أداة إنشاء PDF. تأكد من اتصال الإنترنت ثم أعد المحاولة.');
- const source=$('invoicePrint');
- if(!source)throw new Error('لم يتم العثور على نموذج الفاتورة.');
- const clone=source.cloneNode(true);
- clone.querySelectorAll('.no-print,button').forEach(n=>n.remove());
- clone.querySelectorAll('input,select,textarea').forEach(field=>{
-   const span=document.createElement('span');
-   let value=field.tagName==='SELECT'?(field.options[field.selectedIndex]?.text||''):field.value;
-   if(field.id==='invPaid')value=field.value||'0';
-   span.textContent=value||'—';
-   span.style.cssText='display:inline-block;min-width:90px;padding:2px 4px;font-weight:700;color:#111;white-space:pre-wrap';
-   field.replaceWith(span);
- });
- clone.querySelectorAll('.scroll').forEach(n=>{n.style.overflow='visible';n.style.width='100%'});
- clone.style.cssText='width:190mm;padding:8mm;background:#fff;color:#111;direction:rtl;font-family:Arial,Tahoma,sans-serif;box-sizing:border-box';
- clone.querySelectorAll('table').forEach(t=>{t.style.width='100%';t.style.minWidth='0';t.style.borderCollapse='collapse'});
- clone.querySelectorAll('th,td').forEach(c=>{c.style.border='1px solid #777';c.style.padding='7px';c.style.color='#111'});
- const holder=document.createElement('div');holder.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1';holder.appendChild(clone);document.body.appendChild(holder);
+// جميع مخرجات الفاتورة الجديدة تُبنى من لقطة التصميم نفسها المحفوظة للأرشيف.
+async function renderInvoiceSnapshotArtifacts(snapshotHtml, invoiceNo){
+ if(typeof html2pdf==='undefined'||typeof html2canvas==='undefined')throw new Error('تعذر تحميل أدوات PDF والصورة. تحقق من اتصال الإنترنت.');
+ const normalized=normalizeArchivedInvoiceHtml(snapshotHtml);
+ const frame=document.createElement('iframe');
+ frame.setAttribute('aria-hidden','true');
+ frame.style.cssText='position:fixed;left:-12000px;top:0;width:794px;height:1123px;border:0;background:#fff;';
+ document.body.appendChild(frame);
  try{
-   const invoiceNo=($('invNo')?.value||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_');
-   const blob=await html2pdf().set({margin:8,filename:'Sunshine_'+invoiceNo+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(clone).outputPdf('blob');
-   return {blob,filename:'Sunshine_'+invoiceNo+'.pdf'};
- }finally{holder.remove()}
+  const doc=frame.contentDocument;doc.open();doc.write(normalized);doc.close();
+  await new Promise(resolve=>{if(doc.readyState==='complete')resolve();else frame.onload=resolve});
+  if(doc.fonts?.ready)await doc.fonts.ready;
+  await Promise.all(Array.from(doc.images).map(im=>im.decode?im.decode().catch(()=>{}):Promise.resolve()));
+  const root=doc.getElementById('invoicePrint');if(!root)throw new Error('نسخة الفاتورة غير مكتملة.');
+  root.style.setProperty('width','186mm','important');root.style.setProperty('max-width','186mm','important');root.style.setProperty('margin','0 auto','important');root.style.setProperty('box-sizing','border-box','important');
+  root.querySelectorAll('.scroll').forEach(el=>{el.style.setProperty('overflow','visible','important');el.style.setProperty('width','100%','important')});
+  root.querySelectorAll('table').forEach(el=>{el.style.setProperty('width','100%','important');el.style.setProperty('min-width','0','important');el.style.setProperty('table-layout','fixed','important')});
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const base='Sunshine_'+String(invoiceNo||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_');
+  const canvas=await html2canvas(root,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:root.scrollWidth,windowHeight:root.scrollHeight,scrollX:0,scrollY:0});
+  const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));
+  const pdfBlob=await html2pdf().set({margin:0,filename:base+'.pdf',image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#fff',scrollX:0,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).outputPdf('blob');
+  return {blob:pdfBlob,filename:base+'.pdf',imageBlob,imageFilename:base+'.png'};
+ }finally{frame.remove()}
+}
+async function createCurrentInvoicePdf(){
+ const invoiceNo=$('invNo')?.value||'invoice';
+ const snapshot=captureInvoiceSnapshotHtml();
+ const result=await renderInvoiceSnapshotArtifacts(snapshot,invoiceNo);
+ return {blob:result.blob,filename:result.filename};
 }
 function downloadInvoicePdf(blob,filename){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 async function sendInvoicePdfToCompanyGroup(){
@@ -1662,15 +1667,10 @@ async function sendInvoicePdfToPhone(){
  }catch(e){if(popup)popup.close();alert('تعذر تجهيز الفاتورة PDF: '+(e.message||e));}
 }
 async function createCurrentInvoiceImage(){
- if(typeof html2canvas==='undefined')throw new Error('تعذر تحميل أداة تحويل الفاتورة إلى صورة. تأكد من اتصال الإنترنت.');
- const source=$('invoicePrint');if(!source)throw new Error('لم يتم العثور على نموذج الفاتورة.');
- const clone=source.cloneNode(true);clone.querySelectorAll('.no-print,button').forEach(n=>n.remove());
- clone.querySelectorAll('input,select,textarea').forEach(field=>{const span=document.createElement('span');span.textContent=field.tagName==='SELECT'?(field.options[field.selectedIndex]?.text||''):field.value||'—';span.style.cssText='display:inline-block;min-width:90px;padding:2px 4px;font-weight:700;color:#111;white-space:pre-wrap';field.replaceWith(span)});
- clone.querySelectorAll('.scroll').forEach(n=>{n.style.overflow='visible';n.style.width='100%'});
- clone.style.cssText='width:190mm;padding:8mm;background:#fff;color:#111;direction:rtl;font-family:Arial,Tahoma,sans-serif;box-sizing:border-box';
- clone.querySelectorAll('table').forEach(t=>{t.style.width='100%';t.style.minWidth='0';t.style.borderCollapse='collapse'});clone.querySelectorAll('th,td').forEach(c=>{c.style.border='1px solid #777';c.style.padding='7px';c.style.color='#111'});
- const holder=document.createElement('div');holder.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1';holder.appendChild(clone);document.body.appendChild(holder);
- try{const canvas=await html2canvas(clone,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:clone.scrollWidth});const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));const no=($('invNo')?.value||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_');return {blob,filename:'Sunshine_'+no+'.png'};}finally{holder.remove()}
+ const invoiceNo=$('invNo')?.value||'invoice';
+ const snapshot=captureInvoiceSnapshotHtml();
+ const result=await renderInvoiceSnapshotArtifacts(snapshot,invoiceNo);
+ return {blob:result.imageBlob,filename:result.imageFilename};
 }
 function downloadInvoiceImage(blob,filename){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 let sunshinePreparedImageShare=null;
@@ -1838,17 +1838,6 @@ function captureInvoiceSnapshotHtml(){
  });
  // عناصر البحث والاختيار المساعدة ليست جزءًا من الفاتورة المطبوعة.
  clone.querySelectorAll('.no-print,button,.manual-product,.sales-search-field,.invoice-product-search,input[type=search],.customer-tools,#customerSearch,#customerSelect,#salesArchiveCustomerSearch,#salesmsg,.invoice-actions').forEach(el=>el.remove());
- // احذف حقول بيانات العميل الاختيارية الفارغة حتى لا تترك فراغات كبيرة في الطباعة.
- clone.querySelectorAll('.invoice-fields > div').forEach(wrap=>{
-  const field=wrap.querySelector('input,select,textarea');
-  const label=wrap.querySelector('label');
-  if(!field)return;
-  const value=field.tagName==='SELECT'?(field.selectedOptions?.[0]?.textContent||'').trim():String(field.value||'').trim();
-  const isCurrency=field.id==='invCurrency';
-  const isPlaceholder=/^--.*--$/.test(value);
-  if(!isCurrency&&(!value||isPlaceholder)){wrap.remove();return;}
-  if(label&&label.textContent.includes('أو اسم العميل'))label.textContent='اسم العميل';
- });
  // استبدل الحقول ببياناتها الفعلية فقط، ولا تطبع النص الإرشادي (placeholder).
  clone.querySelectorAll('input,select,textarea').forEach(el=>{
   let value='';
@@ -1864,38 +1853,34 @@ function captureInvoiceSnapshotHtml(){
  });
  // أخفِ أي رسائل نجاح أو تنبيه عارضة داخل نموذج الفاتورة.
  clone.querySelectorAll('.success,.error,.message,.status-message,[role="status"]').forEach(el=>{if(!el.closest('td'))el.remove()});
- // لا تنسخ ملفات CSS العامة للتطبيق داخل كل فاتورة؛ هذا يضخم السجل وقد يسبب statement timeout.
- // تصميم الفاتورة مستقل ويعتمد على قواعد snapshotCss أدناه.
  const headParts=[];
- let snapshotCss=`@page{size:A4 portrait;margin:10mm}html,body{background:#fff!important;color:#171717!important;font-family:Arial,Tahoma,sans-serif!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}#invoicePrint{display:block!important;visibility:visible!important;position:static!important;width:100%!important;max-width:none!important;margin:0 auto!important;padding:0!important;box-shadow:none!important;background:#fff!important;color:#171717!important;font-size:17px!important;line-height:1.65!important}#invoicePrint .invoice-head{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:18px!important;border-bottom:3px solid #d41470!important;padding:0 0 16px!important;margin:0 0 22px!important}#invoicePrint .invoice-brand{gap:14px!important}#invoicePrint .invoice-logo{width:125px!important;height:90px!important;max-width:125px!important;flex:0 0 125px!important;object-fit:contain!important}#invoicePrint .invoice-head h2{font-size:25px!important;color:#a90d58!important;margin:0 0 8px!important}#invoicePrint .invoice-head div,#invoicePrint .invoice-head small{font-size:15px!important;line-height:1.7!important}#invoicePrint .invoice-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:15px 22px!important;margin:18px 0 24px!important;font-size:17px!important}#invoicePrint .invoice-fields label{display:block!important;font-size:15px!important;font-weight:800!important;color:#333!important;margin-bottom:5px!important}#invoicePrint .print-field-value{display:inline-block!important;min-width:70px!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;min-height:1.5em!important;font-size:18px!important;font-weight:800!important;color:#111!important}#invoicePrint .scroll{overflow:visible!important;width:100%!important}#invoicePrint table{width:100%!important;min-width:0!important;border-collapse:collapse!important;margin-top:18px!important}#invoicePrint table th{font-size:17px!important;font-weight:800!important;padding:12px 9px!important;background:#fff7fa!important;border:1px solid #777!important;color:#111!important}#invoicePrint table td{font-size:17px!important;font-weight:700!important;padding:12px 9px!important;border:1px solid #777!important;color:#111!important}#invoicePrint .invoice-total{max-width:390px!important;margin:22px 0 0 auto!important;font-size:19px!important}#invoicePrint .invoice-total div{padding:9px 7px!important;border-bottom:1px solid #bbb!important}#invoicePrint .invoice-total strong,#invoicePrint .invoice-total b{font-size:19px!important}#invoicePrint .invoice-notes{margin-top:20px!important;padding:12px!important;border:1px solid #888!important;font-size:16px!important}#invoicePrint>div:last-child{margin-top:30px!important;padding-top:12px!important;font-size:18px!important}#invoicePrint .no-print,#invoicePrint button,#invoicePrint .sales-search-field,#invoicePrint .invoice-product-search,#invoicePrint input[type=search],#invoicePrint .customer-tools,#invoicePrint .invoice-actions{display:none!important}#invoicePrint .invoice-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important;gap:9px 28px!important;margin:10px 0 14px!important;padding:0!important}#invoicePrint .invoice-fields>div{min-width:0!important;min-height:0!important;margin:0!important;padding:3px 0!important;break-inside:avoid!important}#invoicePrint .invoice-fields label{margin:0 0 2px!important;font-size:13px!important;line-height:1.35!important;color:#555!important}#invoicePrint .invoice-fields .print-field-value{min-height:0!important;min-width:0!important;font-size:16px!important;line-height:1.4!important}#invoicePrint table{margin-top:10px!important}#invoicePrint .invoice-total{margin-top:14px!important}#invoicePrint .invoice-head{margin-bottom:12px!important;padding-bottom:10px!important}#invoicePrint .invoice-head h2{font-size:22px!important}#invoicePrint .invoice-logo{width:110px!important;height:78px!important;flex-basis:110px!important}@media print{html,body{height:auto!important;overflow:visible!important}#invoicePrint{width:100%!important;max-width:none!important}#invoicePrint .scroll{overflow:visible!important}}`;
-
- snapshotCss += `
-@page{size:A4 portrait;margin:9mm}
-html,body{width:100%!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:visible!important;box-sizing:border-box!important}
-#invoicePrint{width:100%!important;max-width:190mm!important;min-width:0!important;box-sizing:border-box!important;overflow:hidden!important;margin:0 auto!important;padding:0!important;font-size:14px!important;line-height:1.45!important}
-#invoicePrint *{box-sizing:border-box!important;min-width:0}
-#invoicePrint .invoice-head{display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:center!important;gap:8px!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0 0 12px!important;padding:0 0 9px!important;border-bottom:2px solid #d41470!important}
-#invoicePrint .invoice-brand{display:flex!important;flex:1 1 62%!important;width:62%!important;max-width:62%!important;min-width:0!important;gap:8px!important;align-items:center!important}
-#invoicePrint .invoice-logo{width:78px!important;height:60px!important;max-width:78px!important;flex:0 0 78px!important;object-fit:contain!important}
-#invoicePrint .invoice-brand>div{min-width:0!important;overflow-wrap:anywhere!important}
-#invoicePrint .invoice-head h2{font-size:18px!important;line-height:1.35!important;margin:0 0 4px!important}
-#invoicePrint .invoice-head small,#invoicePrint .invoice-head div{font-size:11px!important;line-height:1.45!important}
-#invoicePrint .invoice-head>div:last-child{flex:0 1 36%!important;width:36%!important;max-width:36%!important;min-width:0!important;text-align:left!important;font-size:11px!important;overflow-wrap:anywhere!important}
-#invoicePrint .invoice-head input{max-width:105px!important;width:auto!important;font-size:11px!important}
-#invoicePrint .invoice-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px 12px!important;width:100%!important;margin:10px 0 12px!important;font-size:12px!important}
-#invoicePrint .invoice-fields>div{min-width:0!important;overflow-wrap:anywhere!important;padding:2px 0!important}
-#invoicePrint .invoice-fields label{font-size:11px!important;line-height:1.3!important;margin:0 0 2px!important}
-#invoicePrint .invoice-fields .print-field-value{display:inline-block!important;min-width:0!important;max-width:100%!important;font-size:12px!important;line-height:1.4!important;min-height:0!important;overflow-wrap:anywhere!important}
-#invoicePrint .scroll{width:100%!important;max-width:100%!important;overflow:visible!important}
-#invoicePrint table{width:100%!important;max-width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;margin:8px 0!important}
-#invoicePrint th,#invoicePrint td{font-size:12px!important;line-height:1.4!important;padding:7px 6px!important;overflow-wrap:anywhere!important;white-space:normal!important}
-#invoicePrint .invoice-total{width:48%!important;max-width:280px!important;margin:12px 0 0 auto!important;font-size:13px!important}
-#invoicePrint .invoice-total div{padding:6px!important;gap:8px!important}
-#invoicePrint .invoice-total strong,#invoicePrint .invoice-total b{font-size:13px!important}
-#invoicePrint .invoice-notes{margin-top:12px!important;padding:8px!important;font-size:12px!important}
-#invoicePrint .invoice-notes label{font-size:12px!important}
-#invoicePrint>div:last-child{margin-top:18px!important;padding-top:8px!important;font-size:13px!important}
-@media print{html,body{width:100%!important;height:auto!important;overflow:visible!important}#invoicePrint{width:100%!important;max-width:190mm!important;margin:0 auto!important;overflow:hidden!important}}
+ document.querySelectorAll('link[rel="stylesheet"]').forEach(link=>{const href=link.href;if(href)headParts.push('<link rel="stylesheet" href="'+String(href).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">')});
+ document.querySelectorAll('style').forEach(style=>headParts.push(style.outerHTML));
+ const snapshotCss=`@page{size:A4 portrait;margin:12mm}
+*{box-sizing:border-box}
+html,body{width:100%;min-height:100%;margin:0;background:#fff!important;color:#171717!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;font-family:Arial,Tahoma,sans-serif}
+#invoicePrint{display:block!important;visibility:visible!important;position:static!important;width:186mm!important;max-width:186mm!important;margin:0 auto!important;padding:0!important;box-shadow:none!important;background:#fff!important;color:#171717!important;direction:rtl}
+#invoicePrint .invoice-head{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:center!important;gap:10mm!important;border-bottom:3px solid #d41470!important;padding:0 0 6mm!important;margin:0 0 7mm!important;direction:rtl}
+#invoicePrint .invoice-brand{display:flex!important;align-items:center!important;gap:5mm!important;min-width:0!important}
+#invoicePrint .invoice-logo{display:block!important;width:30mm!important;height:23mm!important;max-width:30mm!important;flex:0 0 30mm!important;object-fit:contain!important}
+#invoicePrint .invoice-brand h2{font-size:19pt!important;line-height:1.35!important;margin:0 0 2mm!important;color:#a90d58!important}
+#invoicePrint .invoice-head>div:last-child{font-size:11pt!important;line-height:2!important;text-align:left!important;direction:rtl}
+#invoicePrint .invoice-head input{width:auto!important;max-width:42mm!important}
+#invoicePrint .invoice-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4mm 8mm!important;margin:0 0 7mm!important;align-items:start!important}
+#invoicePrint .invoice-fields>div{display:block!important;min-width:0!important;line-height:1.7!important;break-inside:avoid}
+#invoicePrint .invoice-fields label{display:block!important;font-weight:800!important;margin:0 0 1mm!important}
+#invoicePrint .print-field-value{display:inline-block!important;min-width:0!important;max-width:100%!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;line-height:1.6!important}
+#invoicePrint .scroll{width:100%!important;overflow:visible!important}
+#invoicePrint table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;margin:0!important}
+#invoicePrint th,#invoicePrint td{padding:3mm!important;border:1px solid #777!important;text-align:right!important;vertical-align:middle!important;overflow-wrap:anywhere!important}
+#invoicePrint th{background:#fff7fa!important;font-weight:800!important}
+#invoicePrint .invoice-total{width:80mm!important;max-width:80mm!important;margin:7mm 0 0 auto!important;line-height:1.6!important}
+#invoicePrint .invoice-total div{display:flex!important;justify-content:space-between!important;gap:5mm!important;padding:2mm!important}
+#invoicePrint .invoice-notes{margin-top:7mm!important;padding:3mm!important;border:1px solid #777!important;border-radius:0!important}
+#invoicePrint .invoice-notes label{display:block!important;font-weight:800!important}
+#invoicePrint .invoice-notes .print-field-value{display:block!important;min-height:8mm!important}
+#invoicePrint .no-print,#invoicePrint button,#invoicePrint .sales-search-field,#invoicePrint .invoice-product-search,#invoicePrint input[type=search],#invoicePrint .customer-tools,#invoicePrint .invoice-actions{display:none!important}
+@media print{html,body{height:auto!important;overflow:visible!important}#invoicePrint{width:186mm!important;max-width:186mm!important;margin:0 auto!important}#invoicePrint .scroll{overflow:visible!important}}
 `;
  headParts.push('<style>'+snapshotCss+'</style>');
  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="'+location.href.replace(/"/g,'&quot;')+'"><title>فاتورة صن شاين</title>'+headParts.join('')+'</head><body>'+clone.outerHTML+'</body></html>';
@@ -1921,27 +1906,17 @@ function normalizeArchivedInvoiceHtml(html){
  });
  // رسائل نجاح الحفظ ليست جزءًا من الفاتورة.
  root.querySelectorAll('.success,.error,.message,.status-message,[role="status"]').forEach(el=>{if(!el.closest('td'))el.remove()});
- const style=parsed.createElement('style');style.textContent='@page{size:A4 portrait;margin:12mm}html,body{background:#fff!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}#invoicePrint{display:block!important;visibility:visible!important;position:static!important;margin:0 auto!important;box-shadow:none!important}#invoicePrint .scroll{overflow:visible!important}.print-field-value{display:inline-block;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1em}';
+ const style=parsed.createElement('style');style.textContent=`@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}html,body{width:100%;min-height:100%;margin:0;background:#fff!important;color:#171717!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;font-family:Arial,Tahoma,sans-serif}#invoicePrint{display:block!important;visibility:visible!important;position:static!important;width:186mm!important;max-width:186mm!important;margin:0 auto!important;padding:0!important;box-shadow:none!important;background:#fff!important;color:#171717!important;direction:rtl}#invoicePrint .invoice-head{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:center!important;gap:10mm!important;border-bottom:3px solid #d41470!important;padding:0 0 6mm!important;margin:0 0 7mm!important;direction:rtl}#invoicePrint .invoice-brand{display:flex!important;align-items:center!important;gap:5mm!important;min-width:0!important}#invoicePrint .invoice-logo{display:block!important;width:30mm!important;height:23mm!important;max-width:30mm!important;flex:0 0 30mm!important;object-fit:contain!important}#invoicePrint .invoice-brand h2{font-size:19pt!important;line-height:1.35!important;margin:0 0 2mm!important;color:#a90d58!important}#invoicePrint .invoice-head>div:last-child{font-size:11pt!important;line-height:2!important;text-align:left!important;direction:rtl}#invoicePrint .invoice-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4mm 8mm!important;margin:0 0 7mm!important;align-items:start!important}#invoicePrint .invoice-fields>div{display:block!important;min-width:0!important;line-height:1.7!important;break-inside:avoid}#invoicePrint .invoice-fields label{display:block!important;font-weight:800!important;margin:0 0 1mm!important}#invoicePrint .print-field-value{display:inline-block!important;min-width:0!important;max-width:100%!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;line-height:1.6!important}#invoicePrint .scroll{width:100%!important;overflow:visible!important}#invoicePrint table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;margin:0!important}#invoicePrint th,#invoicePrint td{padding:3mm!important;border:1px solid #777!important;text-align:right!important;vertical-align:middle!important;overflow-wrap:anywhere!important}#invoicePrint th{background:#fff7fa!important;font-weight:800!important}#invoicePrint .invoice-total{width:80mm!important;max-width:80mm!important;margin:7mm 0 0 auto!important;line-height:1.6!important}#invoicePrint .invoice-total div{display:flex!important;justify-content:space-between!important;gap:5mm!important;padding:2mm!important}#invoicePrint .invoice-notes{margin-top:7mm!important;padding:3mm!important;border:1px solid #777!important;border-radius:0!important}#invoicePrint .invoice-notes label{display:block!important;font-weight:800!important}#invoicePrint .invoice-notes .print-field-value{display:block!important;min-height:8mm!important}#invoicePrint .no-print,#invoicePrint button,#invoicePrint .sales-search-field,#invoicePrint .invoice-product-search,#invoicePrint input[type=search],#invoicePrint .customer-tools,#invoicePrint .invoice-actions{display:none!important}`;
  parsed.head.appendChild(style);
  return '<!doctype html>'+parsed.documentElement.outerHTML;
 }
 
 async function saveInvoiceSnapshot(saleId,invoiceNumber,htmlOverride=null){
- const html=htmlOverride||captureInvoiceSnapshotHtml();
- if(!html||!String(html).includes('id="invoicePrint"'))throw new Error('نسخة تصميم الفاتورة غير مكتملة');
- let targetId=saleId;
- // لا نعتمد على تحديث invoice_number بصمت؛ نحدد سجل البيع أولاً ثم نتحقق أن التحديث أصاب سجلًا فعليًا.
- if(!targetId){
-  const found=await sb.from('sales').select('id,invoice_number').eq('invoice_number',String(invoiceNumber)).maybeSingle();
-  if(found.error)throw found.error;
-  if(!found.data?.id)throw new Error('تم حفظ الفاتورة، لكن لم يُعثر على سجلها في الأرشيف بالرقم '+invoiceNumber);
-  targetId=found.data.id;
- }
- const result=await sb.from('sales').update({invoice_snapshot_html:html}).eq('id',targetId).select('id,invoice_number,invoice_snapshot_html').maybeSingle();
- if(result.error)throw result.error;
- if(!result.data?.id||!result.data.invoice_snapshot_html)throw new Error('لم يتم تحديث نسخة التصميم داخل سجل الفاتورة؛ لم تُرجع قاعدة البيانات سجلًا محدثًا');
- if(!String(result.data.invoice_snapshot_html).includes('id="invoicePrint"'))throw new Error('تم تحديث سجل الفاتورة لكن نسخة التصميم المحفوظة غير مكتملة');
- return result.data;
+ const html=htmlOverride||captureInvoiceSnapshotHtml();let q=sb.from('sales').update({invoice_snapshot_html:html});
+ if(saleId)q=q.eq('id',saleId);else q=q.eq('invoice_number',invoiceNumber);
+ const {data,error}=await q.select('id,invoice_number,invoice_snapshot_html').maybeSingle();
+ if(error)throw error;
+ if(!data||!data.invoice_snapshot_html)throw new Error('لم يتم تأكيد حفظ تصميم الفاتورة داخل سجل الأرشيف. راجع صلاحية تحديث سجل الفاتورة قبل إعادة الحفظ.');
 }
 async function openSavedInvoiceSnapshot(id,forPrint=false){
  const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_snapshot_html').eq('id',id).single();
@@ -4118,10 +4093,9 @@ function printInvoiceDocument(printWindow=null,snapshotHtml=null){
  const w=printWindow||window.open('','_blank','width=980,height=760');
  if(!w){alert('اسمح بفتح النوافذ المنبثقة لطباعة الفاتورة ثم أعد المحاولة.');return}
  try{
-  const captured=snapshotHtml||captureInvoiceSnapshotHtml();
-  const html=normalizeArchivedInvoiceHtml(captured);
+  const html=snapshotHtml||captureInvoiceSnapshotHtml();
   w.document.open();
-  w.document.write(html.replace('</body>','<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),350));<\\/script></body>'));
+  w.document.write(html.replace('</body>','<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),250));<\\/script></body>'));
   w.document.close();
  }catch(e){try{w.close()}catch(_){}alert('تعذر تجهيز طباعة الفاتورة: '+(e.message||e))}
 }

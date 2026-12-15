@@ -1868,7 +1868,14 @@ function captureInvoiceSnapshotHtml(){
  clone.querySelectorAll('.success,.error,.message,.status-message,[role="status"]').forEach(el=>{if(!el.closest('td'))el.remove()});
  const headParts=[];
  document.querySelectorAll('link[rel="stylesheet"]').forEach(link=>{const href=link.href;if(href)headParts.push('<link rel="stylesheet" href="'+String(href).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">')});
- document.querySelectorAll('style').forEach(style=>headParts.push(style.outerHTML));
+ document.querySelectorAll('style').forEach(style=>{
+  let css=style.textContent||'';
+  // بعض ملفات CSS العامة تحتوي صور خلفية base64 ضخمة (أكثر من 5MB) لا تخص الفاتورة؛ لا ننسخها إلى سجل المبيعات.
+  // نحتفظ بالأنماط الكبيرة فقط إذا كانت تحتوي قواعد الفاتورة، مع إزالة صور الخلفية المضمنة فقط.
+  if(css.length>100000&&!/invoicePrint|invoice-head|invoice-brand|invoice-fields|invoice-total|invoice-notes/i.test(css))return;
+  css=css.replace(/background-image\s*:\s*url\(\s*(['"]?)data:image\/[\s\S]*?\1\s*\)\s*(?:!important\s*)?;/gi,'background-image:none;');
+  const safeStyle=document.createElement('style');safeStyle.textContent=css;headParts.push(safeStyle.outerHTML);
+ });
  const snapshotCss=`@page{size:A4 portrait;margin:12mm}
 *{box-sizing:border-box}
 html,body{width:100%;min-height:100%;margin:0;background:#fff!important;color:#171717!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;font-family:Arial,Tahoma,sans-serif}
@@ -1901,7 +1908,7 @@ html,body{width:100%;min-height:100%;margin:0;background:#fff!important;color:#1
 @media print{html,body{height:auto!important;overflow:visible!important}#invoicePrint{width:186mm!important;max-width:186mm!important;margin:0 auto!important}#invoicePrint .scroll{overflow:visible!important}}
 `;
  headParts.push('<style>'+snapshotCss+'</style>');
- return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="'+location.href.replace(/"/g,'&quot;')+'"><title>فاتورة صن شاين</title>'+headParts.join('')+'</head><body>'+clone.outerHTML+'</body></html>';
+ return '<!doctype html><!--SUNSHINE_INVOICE_SNAPSHOT_V2--><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="'+location.href.replace(/"/g,'&quot;')+'"><title>فاتورة صن شاين</title>'+headParts.join('')+'</head><body>'+clone.outerHTML+'</body></html>';
 }
 function normalizeArchivedInvoiceHtml(html){
  const parsed=new DOMParser().parseFromString(String(html||''),'text/html');
@@ -1943,7 +1950,8 @@ async function saveInvoiceSnapshot(saleId,invoiceNumber,htmlOverride=null){
 async function openSavedInvoiceSnapshot(id,forPrint=false){
  const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_snapshot_html').eq('id',id).single();
  if(error)throw error;if(!data.invoice_snapshot_html)return null;
- const normalizedHtml=normalizeArchivedInvoiceHtml(data.invoice_snapshot_html);
+ // النسخ الجديدة تحتوي بالفعل على HTML النهائي نفسه المستخدم للطباعة؛ لا نعيد تنسيقها حتى لا يختلف الأرشيف عن النسخة المطبوعة.
+ const normalizedHtml=String(data.invoice_snapshot_html).includes('SUNSHINE_INVOICE_SNAPSHOT_V2')?data.invoice_snapshot_html:normalizeArchivedInvoiceHtml(data.invoice_snapshot_html);
  let customer=null;if(data.customer_id!==null&&data.customer_id!==undefined){const cr=await sb.from('customers').select('name,phone,address').eq('id',data.customer_id).maybeSingle();if(!cr.error)customer=cr.data||null;}
  if(forPrint){const w=window.open('','_blank','width=980,height=760');if(!w)throw new Error('اسمح بالنوافذ المنبثقة ثم أعد المحاولة');w.document.open();w.document.write(normalizedHtml.replace('</body>','<script>window.onload=()=>setTimeout(()=>window.print(),500)<\\/script></body>'));w.document.close();return {printed:true};}
  if(typeof html2canvas==='undefined'||typeof html2pdf==='undefined')throw new Error('تعذر تحميل أدوات إنشاء الصورة وPDF');
@@ -2063,9 +2071,17 @@ async function saveInvoice(){
       snapshotHtml=captureInvoiceSnapshotHtml();
       if(autoPrintWindow&&!autoPrintWindow.closed){printInvoiceDocument(autoPrintWindow,snapshotHtml);autoPrintWindow=null;}
       else {msg('salesmsg','تم حفظ الفاتورة بنجاح، لكن لم تفتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',true);}
-      // انتظر حفظ نسخة التصميم قبل إعادة تحميل الأرشيف حتى لا تظهر الفاتورة
-      // الجديدة مؤقتًا بالقالب الاحتياطي المختلف.
-      await saveInvoiceSnapshot(null,invoiceNo,snapshotHtml);
+      // حفظ نسخة الأرشيف يتم في الخلفية بعد نجاح الفاتورة الأساسية؛ لا نُبقي زر الحفظ معطلاً بسبب مهلة تحديث حقل HTML الكبير.
+      // نحدّث الأرشيف بعد اكتمال النسخة فقط حتى لا تظهر الفاتورة بقالب احتياطي مختلف.
+      const snapshotInvoiceNo=invoiceNo;
+      Promise.resolve().then(()=>saveInvoiceSnapshot(null,snapshotInvoiceNo,snapshotHtml)).then(async()=>{
+        msg('salesmsg','تم حفظ الفاتورة والطباعة بنجاح، وتم حفظ نفس التصميم في الأرشيف: '+snapshotInvoiceNo,true);
+        await loadSalesArchive();
+      }).catch(snapshotError=>{
+        console.error('Background invoice snapshot save failed:',snapshotError);
+        msg('salesmsg','تم حفظ الفاتورة وخصم المخزون بنجاح، لكن تعذر حفظ نسخة التصميم في الأرشيف. لم تتكرر الفاتورة أو حركة المخزون. السبب: '+(snapshotError.message||snapshotError),true);
+        loadSalesArchive().catch(()=>{});
+      });
     }catch(snapshotError){
       console.error('Invoice snapshot save/capture failed:',snapshotError);
       msg('salesmsg','تم حفظ الفاتورة وتجهيز الطباعة، لكن تعذر حفظ نسخة التصميم للأرشيف: '+(snapshotError.message||snapshotError),true);
@@ -2074,7 +2090,7 @@ async function saveInvoice(){
     $('customerSelect').value='';$('invCustomer').value='';$('invPhone').value='';$('invAddress').value='';
     calcInvoice();
     // تحميل المخزون والأرشيف ورقم الفاتورة التالية بالتوازي بدل انتظار كل طلب منفردًا.
-    await Promise.allSettled([loadItems(), loadSalesArchive(), loadNextInvoiceNumber()]);
+    await Promise.allSettled([loadItems(), loadNextInvoiceNumber()]);
   }catch(err){if(autoPrintWindow&&!autoPrintWindow.closed)autoPrintWindow.close();msg('salesmsg','لم يتم حفظ الفاتورة: '+(err.message||String(err))+' — لم يتم اعتماد خصم جزئي. يمكنك إعادة المحاولة بأمان.',false)}
   finally{if(button){button.disabled=false;button.textContent='حفظ الفاتورة'}}
 }

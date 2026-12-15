@@ -1925,11 +1925,15 @@ function normalizeArchivedInvoiceHtml(html){
 }
 
 async function saveInvoiceSnapshot(saleId,invoiceNumber,htmlOverride=null){
- const html=htmlOverride||captureInvoiceSnapshotHtml();let q=sb.from('sales').update({invoice_snapshot_html:html});
+ // احفظ نسخة التصميم مرة واحدة، وأعد أقل قدر ممكن من البيانات من Supabase.
+ // لا نعيد تحميل HTML الكامل (قد يكون كبيرًا) لمجرد التأكد من تحديث السجل.
+ const html=htmlOverride||captureInvoiceSnapshotHtml();
+ if(!html||typeof html!=='string')throw new Error('تعذر تجهيز نسخة تصميم الفاتورة');
+ let q=sb.from('sales').update({invoice_snapshot_html:html});
  if(saleId)q=q.eq('id',saleId);else q=q.eq('invoice_number',invoiceNumber);
- const {data,error}=await q.select('id,invoice_number,invoice_snapshot_html').maybeSingle();
+ const {data,error}=await q.select('id').maybeSingle();
  if(error)throw error;
- if(!data||!data.invoice_snapshot_html)throw new Error('لم يتم تأكيد حفظ تصميم الفاتورة داخل سجل الأرشيف. راجع صلاحية تحديث سجل الفاتورة قبل إعادة الحفظ.');
+ if(!data||!data.id)throw new Error('لم يتم تأكيد حفظ تصميم الفاتورة داخل سجل الأرشيف. تحقق من صلاحية تحديث سجل الفاتورة.');
 }
 async function openSavedInvoiceSnapshot(id,forPrint=false){
  const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_snapshot_html').eq('id',id).single();

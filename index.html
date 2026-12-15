@@ -1501,8 +1501,7 @@ function clearInvoiceCustomerSelection(){const sel=$('customerSelect');if(sel)se
 function filterSalesSelect(selectId,query){
  const sel=$(selectId);if(!sel)return;
  const q=normalizeSalesSearch(query);
- // البحث هنا للفلترة وعرض الاقتراحات فقط؛ لا نختار العميل تلقائياً أثناء الكتابة.
- // يظل الاختيار حصراً عند ضغط المستخدم على اسم العميل من القائمة.
+ // أثناء الكتابة نُفلتر النتائج فقط؛ لا نختار أي عميل تلقائيًا مهما كان النص المكتوب.
  Array.from(sel.options).forEach((option,index)=>{
   option.hidden=index!==0&&!!q&&!normalizeSalesSearch(option.textContent).includes(q);
  });
@@ -5642,6 +5641,11 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
   closeList(input.parentElement?.querySelector('.sunshine-autocomplete-list'));
  }
  document.addEventListener('input',e=>{const input=e.target;if(input instanceof HTMLInputElement&&selectFor(input))render(input);});
+ // منع انتقال التركيز من حقل البحث عند الضغط على اقتراح، حتى لا تتوقف الكتابة.
+ document.addEventListener('mousedown',e=>{
+  const option=e.target.closest('.sunshine-autocomplete-option');
+  if(option)e.preventDefault();
+ });
  document.addEventListener('click',e=>{
   const option=e.target.closest('.sunshine-autocomplete-option');
   if(option){const wrap=option.closest('.sunshine-autocomplete-wrap');const input=wrap?.querySelector('input');if(input){e.preventDefault();choose(input,option.dataset.value);}return;}

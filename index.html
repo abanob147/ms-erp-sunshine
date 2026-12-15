@@ -1927,9 +1927,21 @@ function normalizeArchivedInvoiceHtml(html){
 }
 
 async function saveInvoiceSnapshot(saleId,invoiceNumber,htmlOverride=null){
- const html=htmlOverride||captureInvoiceSnapshotHtml();let q=sb.from('sales').update({invoice_snapshot_html:html});
- if(saleId)q=q.eq('id',saleId);else q=q.eq('invoice_number',invoiceNumber);
- const {error}=await q; if(error)throw error;
+ const html=htmlOverride||captureInvoiceSnapshotHtml();
+ if(!html||!String(html).includes('id="invoicePrint"'))throw new Error('نسخة تصميم الفاتورة غير مكتملة');
+ let targetId=saleId;
+ // لا نعتمد على تحديث invoice_number بصمت؛ نحدد سجل البيع أولاً ثم نتحقق أن التحديث أصاب سجلًا فعليًا.
+ if(!targetId){
+  const found=await sb.from('sales').select('id,invoice_number').eq('invoice_number',String(invoiceNumber)).maybeSingle();
+  if(found.error)throw found.error;
+  if(!found.data?.id)throw new Error('تم حفظ الفاتورة، لكن لم يُعثر على سجلها في الأرشيف بالرقم '+invoiceNumber);
+  targetId=found.data.id;
+ }
+ const result=await sb.from('sales').update({invoice_snapshot_html:html}).eq('id',targetId).select('id,invoice_number,invoice_snapshot_html').maybeSingle();
+ if(result.error)throw result.error;
+ if(!result.data?.id||!result.data.invoice_snapshot_html)throw new Error('لم يتم تحديث نسخة التصميم داخل سجل الفاتورة؛ لم تُرجع قاعدة البيانات سجلًا محدثًا');
+ if(!String(result.data.invoice_snapshot_html).includes('id="invoicePrint"'))throw new Error('تم تحديث سجل الفاتورة لكن نسخة التصميم المحفوظة غير مكتملة');
+ return result.data;
 }
 async function openSavedInvoiceSnapshot(id,forPrint=false){
  const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_snapshot_html').eq('id',id).single();

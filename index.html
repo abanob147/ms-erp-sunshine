@@ -114,6 +114,64 @@ body button, body input, body select, body textarea, body label { font-weight: 6
   }
 }
 
+
+/* ضبط QR النهائي: إلى اليسار قليلًا، أصغر، بدون مربع أو نص أسفله */
+#invoicePrint .invoice-head .invoice-qr-wrap,
+.invoice-head .invoice-qr-wrap{
+  flex:0 0 150px!important;
+  width:150px!important;
+  max-width:150px!important;
+  margin:0!important;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  transform:translateX(-24px);
+  gap:0!important;
+  justify-content:center!important;
+}
+#invoicePrint .invoice-head .invoice-qr-code,
+#invoicePrint .invoice-head .invoice-qr-code img,
+#invoicePrint .invoice-head .invoice-qr-code canvas,
+.invoice-head .invoice-qr-code,
+.invoice-head .invoice-qr-code img,
+.invoice-head .invoice-qr-code canvas{
+  width:64px!important;
+  height:64px!important;
+  min-width:64px!important;
+  max-width:64px!important;
+  border:0!important;
+  outline:0!important;
+  box-shadow:none!important;
+}
+#invoicePrint .invoice-qr-caption,
+.invoice-qr-caption{
+  display:none!important;
+  border:0!important;
+  outline:0!important;
+  box-shadow:none!important;
+  background:transparent!important;
+}
+@media print{
+  #invoicePrint .invoice-head .invoice-qr-wrap{
+    flex:0 0 34mm!important;
+    width:34mm!important;
+    max-width:34mm!important;
+    margin:0!important;
+    padding:0!important;
+    border:0!important;
+    transform:translateX(-6mm);
+  }
+  #invoicePrint .invoice-head .invoice-qr-code,
+  #invoicePrint .invoice-head .invoice-qr-code img,
+  #invoicePrint .invoice-head .invoice-qr-code canvas{
+    width:16mm!important;
+    height:16mm!important;
+    min-width:16mm!important;
+    max-width:16mm!important;
+  }
+}
+
 </style>
 <style id="sunshine-professional-login">
 /* Professional login page — scoped to login only; authentication logic and IDs remain unchanged. */
@@ -1973,7 +2031,14 @@ html,body{width:100%;min-height:100%;margin:0;background:#fff!important;color:#1
 #invoicePrint .invoice-total{margin-right:0!important;margin-left:auto!important}
 @media print{html,body{height:auto!important;overflow:visible!important}#invoicePrint{width:186mm!important;max-width:186mm!important;margin:0 auto!important}#invoicePrint .scroll{overflow:visible!important}}
 `;
- headParts.push('<style>'+snapshotCss+'</style>');
+ 
+snapshotCss += `
+#invoicePrint .invoice-head .invoice-qr-wrap{flex:0 0 150px!important;width:150px!important;max-width:150px!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;transform:translateX(-24px);gap:0!important;justify-content:center!important}
+#invoicePrint .invoice-head .invoice-qr-code,#invoicePrint .invoice-head .invoice-qr-code img,#invoicePrint .invoice-head .invoice-qr-code canvas{width:64px!important;height:64px!important;min-width:64px!important;max-width:64px!important;border:0!important;outline:0!important;box-shadow:none!important}
+#invoicePrint .invoice-qr-caption{display:none!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important}
+@media print{#invoicePrint .invoice-head .invoice-qr-wrap{flex:0 0 34mm!important;width:34mm!important;max-width:34mm!important;margin:0!important;padding:0!important;border:0!important;transform:translateX(-6mm)}#invoicePrint .invoice-head .invoice-qr-code,#invoicePrint .invoice-head .invoice-qr-code img,#invoicePrint .invoice-head .invoice-qr-code canvas{width:16mm!important;height:16mm!important;min-width:16mm!important;max-width:16mm!important}}
+`;
+headParts.push('<style>'+snapshotCss+'</style>');
  return '<!doctype html><!--SUNSHINE_INVOICE_SNAPSHOT_V2--><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="'+location.href.replace(/"/g,'&quot;')+'"><title>فاتورة صن شاين</title>'+headParts.join('')+'</head><body>'+clone.outerHTML+'</body></html>';
 }
 function normalizeArchivedInvoiceHtml(html){
@@ -2008,15 +2073,18 @@ function normalizeArchivedInvoiceHtml(html){
 }
 
 async function saveInvoiceSnapshot(saleId,invoiceNumber,htmlOverride=null){
- // احفظ نسخة التصميم مرة واحدة، وأعد أقل قدر ممكن من البيانات من Supabase.
- // لا نعيد تحميل HTML الكامل (قد يكون كبيرًا) لمجرد التأكد من تحديث السجل.
- const html=htmlOverride||captureInvoiceSnapshotHtml();
- if(!html||typeof html!=='string')throw new Error('تعذر تجهيز نسخة تصميم الفاتورة');
- let q=sb.from('sales').update({invoice_snapshot_html:html});
- if(saleId)q=q.eq('id',saleId);else q=q.eq('invoice_number',invoiceNumber);
- const {data,error}=await q.select('id').maybeSingle();
- if(error)throw error;
- if(!data||!data.id)throw new Error('لم يتم تأكيد حفظ تصميم الفاتورة داخل سجل الأرشيف. تحقق من صلاحية تحديث سجل الفاتورة.');
+  // حفظ نسخة التصميم عبر RPC آمن؛ يسمح للموظف بحفظ تصميم فاتورته هو فقط،
+  // ويسمح للمدير بالحفظ، دون منح الموظف صلاحية تعديل بقية أعمدة الفاتورة.
+  const html=htmlOverride||captureInvoiceSnapshotHtml();
+  if(!html||typeof html!=='string')throw new Error('تعذر تجهيز نسخة تصميم الفاتورة');
+  const targetInvoice=String(invoiceNumber||'').trim();
+  if(!targetInvoice)throw new Error('رقم الفاتورة غير موجود لحفظ نسخة التصميم');
+  const {data,error}=await sb.rpc('sunshine_save_invoice_snapshot',{
+    p_invoice_number:targetInvoice,
+    p_html:html
+  });
+  if(error)throw error;
+  if(data!==true)throw new Error('لم يتم تأكيد حفظ تصميم الفاتورة. تحقق من أن الفاتورة تخص حسابك أو تواصل مع المدير.');
 }
 async function openSavedInvoiceSnapshot(id,forPrint=false){
  const {data,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_snapshot_html').eq('id',id).single();

@@ -1944,17 +1944,17 @@ function calcInvoice(){let total=0;document.querySelectorAll('#invoiceRows tr').
 
 // Capture the exact invoice layout and live field values before the editor is cleared.
 function captureInvoiceSnapshotHtml(){
- const source=document.getElementById('invoicePrint');
+ let source=document.getElementById('invoicePrint');
  if(!source)throw new Error('تعذر العثور على نموذج الفاتورة');
- const clone=source.cloneNode(true);
+ let clone=source.cloneNode(true);
  // QRCodeJS يرسم الرمز داخل canvas؛ cloneNode لا ينسخ محتوى canvas، لذلك نحوله إلى صورة ثابتة داخل نسخة الطباعة والأرشيف.
- const sourceQrCanvases=source.querySelectorAll('#invoiceQrCode canvas');
- const cloneQrCanvases=clone.querySelectorAll('#invoiceQrCode canvas');
+ let sourceQrCanvases=source.querySelectorAll('#invoiceQrCode canvas');
+ let cloneQrCanvases=clone.querySelectorAll('#invoiceQrCode canvas');
  sourceQrCanvases.forEach((canvas,i)=>{
-  const copy=cloneQrCanvases[i];
+  let copy=cloneQrCanvases[i];
   if(!copy)return;
   try{
-   const img=document.createElement('img');
+   let img=document.createElement('img');
    img.src=canvas.toDataURL('image/png');
    img.alt='QR Code';
    img.width=240;img.height=240;
@@ -1963,8 +1963,8 @@ function captureInvoiceSnapshotHtml(){
   }catch(qrCanvasError){console.warn('تعذر نسخ صورة QR إلى نسخة الطباعة:',qrCanvasError);}
  });
  // انقل القيم الحالية من النموذج الحي إلى النسخة التي ستتم طباعتها.
- const live=source.querySelectorAll('input,select,textarea'),copies=clone.querySelectorAll('input,select,textarea');
- live.forEach((el,i)=>{const cp=copies[i];if(!cp)return;
+ let live=source.querySelectorAll('input,select,textarea'),copies=clone.querySelectorAll('input,select,textarea');
+ live.forEach((el,i)=>{let cp=copies[i];if(!cp)return;
   if(el.tagName==='SELECT'){cp.selectedIndex=el.selectedIndex;Array.from(cp.options).forEach((o,j)=>o.selected=j===el.selectedIndex)}
   else if(el.type==='checkbox'||el.type==='radio'){cp.checked=el.checked}
   else{cp.value=el.value;cp.setAttribute('value',el.value||'')}
@@ -1976,28 +1976,28 @@ function captureInvoiceSnapshotHtml(){
  clone.querySelectorAll('input,select,textarea').forEach(el=>{
   let value='';
   if(el.tagName==='SELECT'){
-   const option=el.selectedOptions&&el.selectedOptions[0];
+   let option=el.selectedOptions&&el.selectedOptions[0];
    value=option?option.textContent.trim():String(el.value||'').trim();
    if(!value||/^--.*--$/.test(value))value='';
   }else if(el.type==='checkbox'||el.type==='radio')value=el.checked?'نعم':'لا';
   else value=String(el.value||'').trim();
   if(el.tagName==='TEXTAREA'&&!value){el.closest('.invoice-notes')?.remove();return;}
-  const span=document.createElement('span');span.className='print-field-value';span.textContent=value;
+  let span=document.createElement('span');span.className='print-field-value';span.textContent=value;
   el.replaceWith(span);
  });
  // أخفِ أي رسائل نجاح أو تنبيه عارضة داخل نموذج الفاتورة.
  clone.querySelectorAll('.success,.error,.message,.status-message,[role="status"]').forEach(el=>{if(!el.closest('td'))el.remove()});
- const headParts=[];
- document.querySelectorAll('link[rel="stylesheet"]').forEach(link=>{const href=link.href;if(href)headParts.push('<link rel="stylesheet" href="'+String(href).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">')});
+ let headParts=[];
+ document.querySelectorAll('link[rel="stylesheet"]').forEach(link=>{let href=link.href;if(href)headParts.push('<link rel="stylesheet" href="'+String(href).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">')});
  document.querySelectorAll('style').forEach(style=>{
   let css=style.textContent||'';
   // بعض ملفات CSS العامة تحتوي صور خلفية base64 ضخمة (أكثر من 5MB) لا تخص الفاتورة؛ لا ننسخها إلى سجل المبيعات.
   // نحتفظ بالأنماط الكبيرة فقط إذا كانت تحتوي قواعد الفاتورة، مع إزالة صور الخلفية المضمنة فقط.
   if(css.length>100000&&!/invoicePrint|invoice-head|invoice-brand|invoice-fields|invoice-total|invoice-notes/i.test(css))return;
   css=css.replace(/background-image\s*:\s*url\(\s*(['"]?)data:image\/[\s\S]*?\1\s*\)\s*(?:!important\s*)?;/gi,'background-image:none;');
-  const safeStyle=document.createElement('style');safeStyle.textContent=css;headParts.push(safeStyle.outerHTML);
+  let safeStyle=document.createElement('style');safeStyle.textContent=css;headParts.push(safeStyle.outerHTML);
  });
- const snapshotCss=`@page{size:A4 portrait;margin:12mm}
+ let snapshotCss=`@page{size:A4 portrait;margin:12mm}
 *{box-sizing:border-box}
 html,body{width:100%;min-height:100%;margin:0;background:#fff!important;color:#171717!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;font-family:Arial,Tahoma,sans-serif}
 #invoicePrint{display:block!important;visibility:visible!important;position:static!important;width:186mm!important;max-width:186mm!important;margin:0 auto!important;padding:0!important;box-shadow:none!important;background:#fff!important;color:#171717!important;direction:rtl}
@@ -2102,12 +2102,12 @@ async function openSavedInvoiceSnapshot(id,forPrint=false){
 
 async function sunshineEnsurePublicInvoiceLink(invoiceNumber){
  if(!sb||!invoiceNumber)throw new Error('تعذر إنشاء رابط التحقق من الفاتورة');
- const {data,error}=await sb.rpc('sunshine_create_public_invoice_link',{p_invoice_number:String(invoiceNumber)});
+ let {data,error}=await sb.rpc('sunshine_create_public_invoice_link',{p_invoice_number:String(invoiceNumber)});
  if(error)throw error;
- const token=String(data||'').trim();
+ let token=String(data||'').trim();
  if(!token)throw new Error('لم تُرجع قاعدة البيانات رمز تحقق للفاتورة');
- const url=new URL(window.location.href);url.search='';url.hash='';url.searchParams.set('sunshine_invoice',token);
- const host=$('invoiceQrWrap'),code=$('invoiceQrCode');
+ let url=new URL(window.location.href);url.search='';url.hash='';url.searchParams.set('sunshine_invoice',token);
+ let host=$('invoiceQrWrap'),code=$('invoiceQrCode');
  if(!host||!code)throw new Error('مكان رمز QR غير موجود في تصميم الفاتورة');
  if(typeof QRCode==='undefined')throw new Error('مكتبة إنشاء QR غير متاحة؛ تحقق من اتصال الإنترنت');
  code.innerHTML='';new QRCode(code,{text:url.toString(),width:240,height:240,colorDark:'#111111',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
@@ -2135,34 +2135,34 @@ function sunshineTryOpenPublicInvoice(){
 }
 async function saveInvoice(){
   if(!sb){msg('salesmsg','اتصال قاعدة البيانات غير متاح',false);return}
-  const button=$('saveInvoiceBtn');
+  let button=$('saveInvoiceBtn');
   if(editingSaleId!==null&&role!=='admin'){msg('salesmsg','تعديل الفواتير متاح للمدير فقط',false);return}
-  const rows=[...document.querySelectorAll('#invoiceRows tr')],lines=[];
+  let rows=[...document.querySelectorAll('#invoiceRows tr')],lines=[];
   if(!rows.length){msg('salesmsg','أضف صنفًا واحدًا على الأقل',false);return}
   for(let i=0;i<rows.length;i++){
-    const tr=rows[i],selected=tr.querySelector('.invoice-product').value;
+    let tr=rows[i],selected=tr.querySelector('.invoice-product').value;
     if(selected===''){msg('salesmsg','اختر صنفًا من المخزون في كل سطر',false);return}
-    const item=itemsCache[Number(selected)],quantity=Number(tr.querySelector('.qty').value||0),unitPrice=Number(tr.querySelector('.price').value||0);
+    let item=itemsCache[Number(selected)],quantity=Number(tr.querySelector('.qty').value||0),unitPrice=Number(tr.querySelector('.price').value||0);
     if(!item||!Number.isFinite(Number(item.id))){msg('salesmsg','تعذر تحديد الصنف في السطر '+(i+1),false);return}
     if(!(quantity>0)||!Number.isFinite(unitPrice)||unitPrice<0){msg('salesmsg','راجع الكمية والسعر في السطر '+(i+1),false);return}
     if(!itemHasApprovedPrices(item)){msg('salesmsg','الصنف «'+item.name+'» ينتظر تحديد المدير لسعري الشراء والبيع، ولا يمكن بيعه.',false);return}
     // يجب تكرار هذا الشرط داخل SQL RPC؛ تحقق المتصفح وحده لا يحمي قاعدة البيانات.
-    const minimumPrice=Number(item.purchase_price||0);if(role!=='admin'&&unitPrice<minimumPrice){msg('salesmsg','سعر بيع الصنف «'+item.name+'» لا يجوز أن يقل عن سعر الشراء ('+minimumPrice.toLocaleString('ar-EG')+' جنيه).',false);return}
+    let minimumPrice=Number(item.purchase_price||0);if(role!=='admin'&&unitPrice<minimumPrice){msg('salesmsg','سعر بيع الصنف «'+item.name+'» لا يجوز أن يقل عن سعر الشراء ('+minimumPrice.toLocaleString('ar-EG')+' جنيه).',false);return}
     lines.push({item_id:Number(item.id),quantity,unit_price:unitPrice});
   }
-  const total=lines.reduce((sum,x)=>sum+x.quantity*x.unit_price,0),paid=Number($('invPaid').value||0);let invoiceNo=$('invNo').value.trim();
+  let total=lines.reduce((sum,x)=>sum+x.quantity*x.unit_price,0),paid=Number($('invPaid').value||0);let invoiceNo=$('invNo').value.trim();
   if(!invoiceNo){msg('salesmsg','اكتب رقم الفاتورة',false);return}
   if(!Number.isFinite(paid)||paid<0||paid>total){msg('salesmsg','المدفوع يجب أن يكون بين صفر وإجمالي الفاتورة',false);return}
   // لا تُقبل الفاتورة إلا بعميل اختير فعلياً من قائمة العملاء المسجلين.
   // هذا التحقق موحد لكل الأدوار: المدير والموظف ومندوب المبيعات.
-  const selectedCustomerIndex=$('customerSelect')?.value ?? '';
-  const selectedCustomer=selectedCustomerIndex!=='' ? customersCache[Number(selectedCustomerIndex)] : null;
+  let selectedCustomerIndex=$('customerSelect')?.value ?? '';
+  let selectedCustomer=selectedCustomerIndex!=='' ? customersCache[Number(selectedCustomerIndex)] : null;
   if(!selectedCustomer || selectedCustomer.id===undefined || selectedCustomer.id===null || !Number.isFinite(Number(selectedCustomer.id))){
     msg('salesmsg','لا يمكن حفظ الفاتورة بدون اختيار عميل مسجل من قائمة «اختيار عميل مسجل». كتابة الاسم أو رقم الهاتف يدوياً لا تكفي.',false);
     $('customerSelect')?.focus();
     return;
   }
-  const customerId=Number(selectedCustomer.id);
+  let customerId=Number(selectedCustomer.id);
   // مزامنة بيانات العميل المعتمد في حقول الفاتورة لمنع اختلاف الاسم والهاتف عن السجل المختار.
   $('invCustomer').value=selectedCustomer.name||'';
   $('invPhone').value=selectedCustomer.phone||'';
@@ -2194,14 +2194,14 @@ async function saveInvoice(){
       while(attempt<3&&!saved){
         attempt++;
         if(attempt>1 || !invoiceNo){
-          const fresh=await sb.rpc('next_sales_invoice_number');
+          let fresh=await sb.rpc('next_sales_invoice_number');
           if(fresh.error)throw fresh.error;
           invoiceNo=String(fresh.data||'').trim();
           if(!invoiceNo)throw new Error('تعذر الحصول على رقم فاتورة جديد من قاعدة البيانات');
           $('invNo').value=invoiceNo;
         } else {
           // Always ask the database for the latest number, not the value cached on page load.
-          const fresh=await sb.rpc('next_sales_invoice_number');
+          let fresh=await sb.rpc('next_sales_invoice_number');
           if(fresh.error)throw fresh.error;
           invoiceNo=String(fresh.data||'').trim();
           if(!invoiceNo)throw new Error('تعذر الحصول على رقم فاتورة جديد من قاعدة البيانات');
@@ -2215,12 +2215,12 @@ async function saveInvoice(){
         }));
         if(!error){saved=true;break;}
         lastError=error;
-        const duplicate=String(error.message||'').includes('sales_invoice_number_key')||String(error.code||'')==='23505';
+        let duplicate=String(error.message||'').includes('sales_invoice_number_key')||String(error.code||'')==='23505';
         if(!duplicate)throw error;
         msg('salesmsg','رقم الفاتورة مستخدم بالفعل؛ جارٍ طلب رقم جديد والمحاولة مرة أخرى...',true);
       }
       if(!saved)throw lastError||new Error('تعذر حفظ الفاتورة بعد إعادة المحاولة');
-      const repId=$('invoiceSalesRep')?.value||'';if(repId){const linked=await sb.rpc('sunshine_link_sale_to_rep',{p_invoice_number:invoiceNo,p_sales_rep_id:Number(repId)});if(linked.error)throw new Error('تم حفظ الفاتورة وخصم المخزون، لكن تعذر ترحيل مديونية المندوب. أعد ربط الفاتورة من المدير: '+linked.error.message)}
+      let repId=$('invoiceSalesRep')?.value||'';if(repId){let linked=await sb.rpc('sunshine_link_sale_to_rep',{p_invoice_number:invoiceNo,p_sales_rep_id:Number(repId)});if(linked.error)throw new Error('تم حفظ الفاتورة وخصم المخزون، لكن تعذر ترحيل مديونية المندوب. أعد ربط الفاتورة من المدير: '+linked.error.message)}
       pendingSaleRequestId=null;
       msg('salesmsg','تم حفظ الفاتورة بنجاح وخصم المخزون. رقم الفاتورة: '+invoiceNo,true);
     }
@@ -2234,7 +2234,7 @@ async function saveInvoice(){
       else {msg('salesmsg','تم حفظ الفاتورة بنجاح، لكن لم تفتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',true);}
       // حفظ نسخة الأرشيف يتم في الخلفية بعد نجاح الفاتورة الأساسية؛ لا نُبقي زر الحفظ معطلاً بسبب مهلة تحديث حقل HTML الكبير.
       // نحدّث الأرشيف بعد اكتمال النسخة فقط حتى لا تظهر الفاتورة بقالب احتياطي مختلف.
-      const snapshotInvoiceNo=invoiceNo;
+      let snapshotInvoiceNo=invoiceNo;
       Promise.resolve().then(()=>saveInvoiceSnapshot(null,snapshotInvoiceNo,snapshotHtml)).then(async()=>{
         msg('salesmsg','تم حفظ الفاتورة والطباعة بنجاح، وتم حفظ نفس التصميم في الأرشيف: '+snapshotInvoiceNo,true);
         await loadSalesArchive();
@@ -2245,7 +2245,14 @@ async function saveInvoice(){
       });
     }catch(snapshotError){
       console.error('Invoice snapshot save/capture failed:',snapshotError);
-      msg('salesmsg','تم حفظ الفاتورة وتجهيز الطباعة، لكن تعذر حفظ نسخة التصميم للأرشيف: '+(snapshotError.message||snapshotError),true);
+      if(autoPrintWindow&&!autoPrintWindow.closed){
+        try{
+          autoPrintWindow.document.open();
+          autoPrintWindow.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="font-family:Arial,Tahoma;padding:30px;text-align:center"><h3>تعذر تجهيز نسخة الطباعة</h3><p>'+String(snapshotError.message||snapshotError).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p></body></html>');
+          autoPrintWindow.document.close();
+        }catch(_){}
+      }
+      msg('salesmsg','تم حفظ الفاتورة، لكن تعذر تجهيز نسخة التصميم والطباعة: '+(snapshotError.message||snapshotError),false);
     }
     $('invPaid').value='0';if($('invNotes'))$('invNotes').value='';$('invoiceRows').innerHTML='';addInvoiceRow();
     $('customerSelect').value='';$('invCustomer').value='';$('invPhone').value='';$('invAddress').value='';
@@ -4312,15 +4319,15 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
 
 
 function printInvoiceDocument(printWindow=null,snapshotHtml=null){
- const source=document.getElementById('invoicePrint');
+ let source=document.getElementById('invoicePrint');
  if(!source){alert('تعذر العثور على بيانات الفاتورة.');return}
- const w=printWindow||window.open('','_blank','width=980,height=760');
+ let w=printWindow||window.open('','_blank','width=980,height=760');
  if(!w){alert('اسمح بفتح النوافذ المنبثقة لطباعة الفاتورة ثم أعد المحاولة.');return}
  try{
-  const html=snapshotHtml||captureInvoiceSnapshotHtml();
+  let html=snapshotHtml||captureInvoiceSnapshotHtml();
   // ربط حدث التحميل قبل كتابة المستند حتى لا نفقد حدث load.
   // حارس واحد يمنع فتح مربع الطباعة مرتين.
-  const startPrint=()=>{
+  let startPrint=()=>{
    if(w.closed||w.__sunshinePrintStarted)return;
    w.__sunshinePrintStarted=true;
    try{w.focus();w.print();}catch(printError){console.warn('Automatic invoice print failed:',printError);}

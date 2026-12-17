@@ -2595,7 +2595,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
 .finance-note{padding:10px;border-radius:9px;background:#f8fafc;color:#475569;font-size:13px;margin:10px 0}
 .finance-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .finance-table{overflow:auto}.finance-table table{min-width:700px}
-@media(max-width:600px){.finance-section{padding:10px}.finance-stat strong{font-size:19px}}
+@media(max-width:600px){.finance-section{padding:10px}.finance-stat strong{font-size:19px}.expense-description-field{grid-column:1 / -1 !important}}
 </style>
 <script>
 /* وحدة الحسابات والخزينة — متوافقة مع schema SQL Sunshine */
@@ -3573,7 +3573,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     <div><label>تاريخ المصروف</label><input id="expenseDate" type="date" value="${todayR()}"></div>
     <div><label>بند المصروف</label><input id="expenseCategory" placeholder="إيجار / رواتب / كهرباء / نقل"></div>
     <div><label>القيمة بالجنيه المصري</label><input id="expenseAmount" type="number" min="0.01" step="0.01"></div>
-    <div><label>البيان</label><input id="expenseDescription" placeholder="تفاصيل المصروف"></div>
+    <div class="expense-description-field" style="grid-column:span 2;min-width:0"><label>البيان</label><textarea id="expenseDescription" placeholder="اكتب تفاصيل المصروف كاملة..." rows="3" style="width:100%;min-height:76px;resize:vertical;box-sizing:border-box"></textarea></div>
    </div><div class="finance-actions"><button type="button" onclick="sunshineAddExpense()">حفظ المصروف</button></div><p id="expenseMsg" class="msg"></p></div>
    <div class="finance-section"><h4>سجل المصروفات</h4><div class="finance-form"><div><label>من تاريخ</label><input id="expensesFrom" type="date" value="${new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10)}"></div><div><label>إلى تاريخ</label><input id="expensesTo" type="date" value="${todayR()}"></div></div><div class="finance-actions"><button type="button" onclick="sunshineLoadExpensesOnly()">عرض المصروفات</button><button type="button" class="secondary" onclick="sunshinePrintExpensesOnly()">طباعة / PDF</button></div><p id="expensesOnlyMsg" class="msg"></p><div id="expensesOnlyResults" class="finance-table"></div></div>`);
   await window.sunshineLoadExpensesOnly();

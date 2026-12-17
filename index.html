@@ -3611,8 +3611,37 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   if(error){if(msg){msg.className='msg error';msg.textContent='تعذر تحميل المصروفات: '+error.message}host.innerHTML='';return}
   const rows=data||[];const total=rows.reduce((a,x)=>a+Number(x.amount||0),0);
   const moneyOnly=n=>Number(n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2});
-  host.innerHTML=`<div class="finance-stats"><div class="finance-stat"><b>عدد المصروفات</b><strong>${rows.length}</strong></div><div class="finance-stat"><b>إجمالي المصروفات</b><strong>${moneyOnly(total)} جنيه</strong></div></div><table><thead><tr><th>التاريخ</th><th>بند المصروف</th><th>البيان</th><th>القيمة</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${escR(x.expense_date||'')}</td><td>${escR(x.category||'')}</td><td>${escR(x.description||'—')}</td><td><b>${moneyOnly(x.amount)} جنيه</b></td></tr>`).join('')||'<tr><td colspan="4">لا توجد مصروفات في الفترة المحددة.</td></tr>'}</tbody></table>`;
+  const actions=role==='admin';
+  host.innerHTML=`<div class="finance-stats"><div class="finance-stat"><b>عدد المصروفات</b><strong>${rows.length}</strong></div><div class="finance-stat"><b>إجمالي المصروفات</b><strong>${moneyOnly(total)} جنيه</strong></div></div><table><thead><tr><th>التاريخ</th><th>بند المصروف</th><th>البيان</th><th>القيمة</th>${actions?'<th>الإجراءات</th>':''}</tr></thead><tbody>${rows.map(x=>`<tr><td>${escR(x.expense_date||'')}</td><td>${escR(x.category||'')}</td><td>${escR(x.description||'—')}</td><td><b>${moneyOnly(x.amount)} جنيه</b></td>${actions?`<td><button type="button" class="secondary" onclick="sunshineEditExpenseOnly('${x.id}')">تعديل</button> <button type="button" class="danger" onclick="sunshineDeleteExpenseOnly('${x.id}')">حذف</button></td>`:''}</tr>`).join('')||`<tr><td colspan="${actions?5:4}">لا توجد مصروفات في الفترة المحددة.</td></tr>`}</tbody></table>`;
   if(msg){msg.className='msg ok';msg.textContent='تم تحميل سجل المصروفات فقط.'}
+ };
+ window.sunshineEditExpenseOnly=async function(id){
+  if(role!=='admin'){alert('تعديل المصروفات متاح للمدير فقط.');return}
+  const {data:row,error}=await sb.from('operating_expenses').select('id,expense_date,category,description,amount').eq('id',id).single();
+  if(error||!row){alert('تعذر تحميل بيانات المصروف: '+(error?.message||'السجل غير موجود'));return}
+  const date=prompt('تاريخ المصروف (YYYY-MM-DD):',row.expense_date||'');if(date===null)return;
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)){alert('صيغة التاريخ غير صحيحة.');return}
+  const category=prompt('بند المصروف:',row.category||'');if(category===null)return;if(!category.trim()){alert('بند المصروف مطلوب.');return}
+  const description=prompt('البيان:',row.description||'');if(description===null)return;
+  const amountText=prompt('قيمة المصروف بالجنيه:',String(row.amount??''));if(amountText===null)return;
+  const amount=Number(amountText);if(!Number.isFinite(amount)||amount<=0){alert('أدخل مبلغًا صحيحًا أكبر من صفر.');return}
+  if(!confirm('سيتم تعديل المصروف وتحديث حركة الخزينة النقدية بنفس العملية. هل تريد المتابعة؟'))return;
+  const {data:result,error:rpcError}=await sb.rpc('sunshine_admin_update_operating_expense',{p_expense_id:id,p_expense_date:date,p_category:category.trim(),p_description:description.trim(),p_amount:amount});
+  if(rpcError||!result?.success){alert('تعذر تعديل المصروف: '+(rpcError?.message||result?.message||'لم تؤكد قاعدة البيانات نجاح العملية.'));return}
+  await window.sunshineLoadExpensesOnly();
+  if(window.refreshFinancePage)await window.refreshFinancePage();
+  if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard();
+  alert('تم تعديل المصروف وتحديث الخزينة النقدية بنجاح.');
+ };
+ window.sunshineDeleteExpenseOnly=async function(id){
+  if(role!=='admin'){alert('حذف المصروفات متاح للمدير فقط.');return}
+  if(!confirm('سيتم حذف المصروف وإلغاء حركة الخصم المرتبطة به وإعادة المبلغ إلى الخزينة النقدية. هل تريد المتابعة؟'))return;
+  const {data:result,error}=await sb.rpc('sunshine_admin_delete_operating_expense',{p_expense_id:id});
+  if(error||!result?.success){alert('تعذر حذف المصروف: '+(error?.message||result?.message||'لم تؤكد قاعدة البيانات نجاح العملية.'));return}
+  await window.sunshineLoadExpensesOnly();
+  if(window.refreshFinancePage)await window.refreshFinancePage();
+  if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard();
+  alert('تم حذف المصروف وإعادة المبلغ إلى الخزينة النقدية بنجاح.');
  };
  window.sunshinePrintExpensesOnly=function(){
   const content=$('expensesOnlyResults');if(!content||!content.innerHTML.trim()){alert('اعرض المصروفات أولاً قبل الطباعة.');return}
@@ -3648,10 +3677,10 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     const {data:{user},error:userError}=await sb.auth.getUser();
     if(userError)throw userError;
     const created_by=user?.id||null;
-    const {error:expenseError}=await sb.from('operating_expenses').insert({expense_date,category,description,amount,created_by});
+    const {data:expenseRow,error:expenseError}=await sb.from('operating_expenses').insert({expense_date,category,description,amount,created_by}).select('id').single();
     if(expenseError)throw new Error('تعذر حفظ سجل المصروفات: '+expenseError.message);
     expenseSaved=true;
-    const {error:cashError}=await sb.from('account_transactions').insert({kind:'payment',account_type:'cash',account_id:null,target_account_type:null,target_account_id:null,amount,customer_id:null,transaction_date:expense_date,description:expenseText,created_by});
+    const {error:cashError}=await sb.from('account_transactions').insert({kind:'payment',account_type:'cash',account_id:null,target_account_type:null,target_account_id:null,amount,customer_id:null,transaction_date:expense_date,description:expenseText,created_by,expense_id:expenseRow.id});
     if(cashError){
       let rollbackQuery=sb.from('operating_expenses').delete().eq('expense_date',expense_date).eq('category',category).eq('amount',amount);
       rollbackQuery=created_by?rollbackQuery.eq('created_by',created_by):rollbackQuery.is('created_by',null);
@@ -3688,10 +3717,10 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   w.document.close();
  };
  window.sunshineDeleteExpense=async function(id){
-  if(role!=='admin'||!confirm('هل تريد حذف هذا المصروف؟'))return;
-  const {error}=await sb.from('operating_expenses').delete().eq('id',id);
-  if(error){$('rMsg').textContent='تعذر حذف المصروف: '+error.message;return}
-  await window.sunshineRunReports();if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard();
+  if(role!=='admin'||!confirm('سيتم حذف المصروف وإلغاء حركة الخصم المرتبطة به وإعادة المبلغ إلى الخزينة. هل تريد المتابعة؟'))return;
+  const {data:result,error}=await sb.rpc('sunshine_admin_delete_operating_expense',{p_expense_id:id});
+  if(error||!result?.success){$('rMsg').textContent='تعذر حذف المصروف: '+(error?.message||result?.message||'لم تؤكد قاعدة البيانات نجاح العملية.');return}
+  await window.sunshineRunReports();if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard();if(window.refreshFinancePage)await window.refreshFinancePage();
  };
  window.sunshineReportPeriod=function(type){const now=new Date(),fmt=d=>{const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`};const from=$('rFrom'),to=$('rTo');if(!from||!to)return;to.value=fmt(now);if(type==='day')from.value=fmt(now);else if(type==='month')from.value=fmt(new Date(now.getFullYear(),now.getMonth(),1));else if(type==='year')from.value=fmt(new Date(now.getFullYear(),0,1));else if(type==='custom'){from.focus();return}window.sunshineRunReports();};
  window.sunshineRunReports=async function(){

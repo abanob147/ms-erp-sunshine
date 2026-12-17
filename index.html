@@ -1163,7 +1163,7 @@ function printRepCustomerStatement(){
  function install(){addPanel();const original=window.openPage;if(typeof original==='function'&&!original.__repReceiptWrapped){const wrapped=function(id){const result=original.apply(this,arguments);if(id==='rep-returns'){addPanel();window.sunshineLoadRepStockReceipts();}return result;};wrapped.__repReceiptWrapped=true;window.openPage=wrapped;}}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();setTimeout(install,500);
 })();
-</script>
+<\/script>
 </body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
 }
 

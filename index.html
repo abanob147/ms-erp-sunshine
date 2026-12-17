@@ -1144,26 +1144,6 @@ function printRepCustomerStatement(){
 
 
 
-<script id="sunshine-rep-stock-receipt-ui">
-(function(){
- function addPanel(){
-  const page=document.getElementById('rep-returns'); if(!page||document.getElementById('repStockReceiptPanel'))return;
-  const panel=document.createElement('div'); panel.id='repStockReceiptPanel'; panel.className='finance-section';
-  panel.innerHTML='<h4>طلبات استلام بضاعة لسيارة المندوب</h4><p class="muted">راجع الأصناف والكميات، ثم أكد الاستلام الفعلي. لن تدخل البضاعة إلى عهدتك قبل التأكيد.</p><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الصنف</th><th>من مخزن</th><th>الكمية</th><th>ملاحظات</th><th>الحالة / الإجراء</th></tr></thead><tbody id="repStockReceiptRows"><tr><td colspan="6">اضغط تحديث لعرض الطلبات</td></tr></tbody></table></div><button type="button" class="secondary" onclick="sunshineLoadRepStockReceipts()">تحديث الطلبات</button><p id="repStockReceiptMsg" class="msg" aria-live="polite"></p>';
-  page.insertBefore(panel,page.firstChild);
- }
- window.sunshineLoadRepStockReceipts=async function(){
-  const body=document.getElementById('repStockReceiptRows'); if(!body||typeof sb==='undefined'||!sb)return; body.innerHTML='<tr><td colspan="6">جارٍ تحميل الطلبات...</td></tr>';
-  const {data,error}=await sb.rpc('sunshine_list_my_rep_stock_transfer_requests');
-  if(error){body.innerHTML='<tr><td colspan="6" style="color:#b42318">تعذر تحميل طلبات الاستلام: '+(window.esc?esc(error.message):error.message)+'</td></tr>';return;}
-  const rows=data||[]; body.innerHTML=rows.map(r=>{const safe=x=>typeof esc==='function'?esc(x??''):String(x??'');const status=r.status==='pending'?'بانتظار تأكيدك':r.status==='accepted'?'تم الاستلام':r.status==='rejected'?'مرفوض':'—';const action=r.status==='pending'?'<button type="button" onclick="sunshineAcceptRepStockReceipt('+Number(r.id)+')">تأكيد استلام البضاعة</button> <button type="button" class="secondary" onclick="sunshineRejectRepStockReceipt('+Number(r.id)+')">رفض</button>':'';return '<tr><td>'+safe(r.created_at?new Date(r.created_at).toLocaleString('ar-EG'):'')+'</td><td>'+safe(r.item_name)+'</td><td>'+safe(r.from_warehouse_name)+'</td><td>'+Number(r.quantity||0).toLocaleString('ar-EG')+'</td><td>'+safe(r.notes)+'</td><td>'+status+' '+action+'</td></tr>';}).join('')||'<tr><td colspan="6">لا توجد طلبات استلام</td></tr>';
- };
- window.sunshineAcceptRepStockReceipt=async function(id){if(!confirm('هل استلمت الصنف والكمية فعليًا؟ بعد التأكيد ستضاف الكمية إلى مخزن سيارتك.'))return;const {data,error}=await sb.rpc('sunshine_accept_rep_stock_transfer_request',{p_request_id:Number(id)});if(error){alert('تعذر تأكيد الاستلام: '+error.message);return;}if(!data||data.success!==true){alert(data?.message||'لم يتم تأكيد الاستلام');return;}alert(data.message||'تم تأكيد الاستلام');await window.sunshineLoadRepStockReceipts();};
- window.sunshineRejectRepStockReceipt=async function(id){const reason=prompt('سبب رفض الاستلام (اختياري):','');if(reason===null)return;const {data,error}=await sb.rpc('sunshine_reject_rep_stock_transfer_request',{p_request_id:Number(id),p_reason:reason.trim()||null});if(error){alert('تعذر رفض الطلب: '+error.message);return;}alert(data?.message||'تم رفض الطلب');await window.sunshineLoadRepStockReceipts();};
- function install(){addPanel();const original=window.openPage;if(typeof original==='function'&&!original.__repReceiptWrapped){const wrapped=function(id){const result=original.apply(this,arguments);if(id==='rep-returns'){addPanel();window.sunshineLoadRepStockReceipts();}return result;};wrapped.__repReceiptWrapped=true;window.openPage=wrapped;}}
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();setTimeout(install,500);
-})();
-<\/script>
 </body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
 }
 
@@ -4361,7 +4341,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
     if(!document.hidden&&window.sb&&role){if(Date.now()-lastRefreshAt>3000)queueRefresh();if(!realtimeChannel)startRealtime()}
   });
   window.addEventListener('online',()=>{if(window.sb&&role)startRealtime()});
-  sb?.auth?.onAuthStateChange?.((event)=>{if(event==='TOKEN_REFRESHED'&&window.sb&&role){setTimeout(()=>{if(!realtimeChannel||realtimeChannel.state!=='joined')startRealtime()},250)}});
+  window.sb?.auth?.onAuthStateChange?.((event)=>{if(event==='TOKEN_REFRESHED'&&window.sb&&role){setTimeout(()=>{if(!realtimeChannel||realtimeChannel.state!=='joined')startRealtime()},250)}});
   const originalEnter=window.enterApp;
   if(typeof originalEnter==='function'){
     window.enterApp=async function(){
@@ -6101,6 +6081,26 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
  .sunshine-icon-button.sunshine-logout{min-width:42px!important;height:38px!important;padding:0 9px!important}
 }
 </style>
+<script id="sunshine-rep-stock-receipt-ui">
+(function(){
+ function addPanel(){
+  const page=document.getElementById('rep-returns'); if(!page||document.getElementById('repStockReceiptPanel'))return;
+  const panel=document.createElement('div'); panel.id='repStockReceiptPanel'; panel.className='finance-section';
+  panel.innerHTML='<h4>طلبات استلام بضاعة لسيارة المندوب</h4><p class="muted">راجع الأصناف والكميات، ثم أكد الاستلام الفعلي. لن تدخل البضاعة إلى عهدتك قبل التأكيد.</p><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الصنف</th><th>من مخزن</th><th>الكمية</th><th>ملاحظات</th><th>الحالة / الإجراء</th></tr></thead><tbody id="repStockReceiptRows"><tr><td colspan="6">اضغط تحديث لعرض الطلبات</td></tr></tbody></table></div><button type="button" class="secondary" onclick="sunshineLoadRepStockReceipts()">تحديث الطلبات</button><p id="repStockReceiptMsg" class="msg" aria-live="polite"></p>';
+  page.insertBefore(panel,page.firstChild);
+ }
+ window.sunshineLoadRepStockReceipts=async function(){
+  const body=document.getElementById('repStockReceiptRows'); if(!body||typeof sb==='undefined'||!sb)return; body.innerHTML='<tr><td colspan="6">جارٍ تحميل الطلبات...</td></tr>';
+  const {data,error}=await sb.rpc('sunshine_list_my_rep_stock_transfer_requests');
+  if(error){body.innerHTML='<tr><td colspan="6" style="color:#b42318">تعذر تحميل طلبات الاستلام: '+(window.esc?esc(error.message):error.message)+'</td></tr>';return;}
+  const rows=data||[]; body.innerHTML=rows.map(r=>{const safe=x=>typeof esc==='function'?esc(x??''):String(x??'');const status=r.status==='pending'?'بانتظار تأكيدك':r.status==='accepted'?'تم الاستلام':r.status==='rejected'?'مرفوض':'—';const action=r.status==='pending'?'<button type="button" onclick="sunshineAcceptRepStockReceipt('+Number(r.id)+')">تأكيد استلام البضاعة</button> <button type="button" class="secondary" onclick="sunshineRejectRepStockReceipt('+Number(r.id)+')">رفض</button>':'';return '<tr><td>'+safe(r.created_at?new Date(r.created_at).toLocaleString('ar-EG'):'')+'</td><td>'+safe(r.item_name)+'</td><td>'+safe(r.from_warehouse_name)+'</td><td>'+Number(r.quantity||0).toLocaleString('ar-EG')+'</td><td>'+safe(r.notes)+'</td><td>'+status+' '+action+'</td></tr>';}).join('')||'<tr><td colspan="6">لا توجد طلبات استلام</td></tr>';
+ };
+ window.sunshineAcceptRepStockReceipt=async function(id){if(!confirm('هل استلمت الصنف والكمية فعليًا؟ بعد التأكيد ستضاف الكمية إلى مخزن سيارتك.'))return;const {data,error}=await sb.rpc('sunshine_accept_rep_stock_transfer_request',{p_request_id:Number(id)});if(error){alert('تعذر تأكيد الاستلام: '+error.message);return;}if(!data||data.success!==true){alert(data?.message||'لم يتم تأكيد الاستلام');return;}alert(data.message||'تم تأكيد الاستلام');await window.sunshineLoadRepStockReceipts();};
+ window.sunshineRejectRepStockReceipt=async function(id){const reason=prompt('سبب رفض الاستلام (اختياري):','');if(reason===null)return;const {data,error}=await sb.rpc('sunshine_reject_rep_stock_transfer_request',{p_request_id:Number(id),p_reason:reason.trim()||null});if(error){alert('تعذر رفض الطلب: '+error.message);return;}alert(data?.message||'تم رفض الطلب');await window.sunshineLoadRepStockReceipts();};
+ function install(){addPanel();const original=window.openPage;if(typeof original==='function'&&!original.__repReceiptWrapped){const wrapped=function(id){const result=original.apply(this,arguments);if(id==='rep-returns'){addPanel();window.sunshineLoadRepStockReceipts();}return result;};wrapped.__repReceiptWrapped=true;window.openPage=wrapped;}}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();setTimeout(install,500);
+})();
+</script>
 </body></html>
 
 <script id="sunshine-cash-approval-startup">

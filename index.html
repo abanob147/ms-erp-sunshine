@@ -4428,9 +4428,18 @@ async function repReturnLoadLines(){
  const saleId=$('repReturnSale')?.value,sel=$('repReturnLine');if(!sel)return;
  if(!saleId){sel.innerHTML='<option value="">اختر الفاتورة أولاً</option>';return;}
  sel.innerHTML='<option value="">جارٍ تحميل الأصناف...</option>';
- const {data,error}=await sb.from('sale_items').select('id,item_id,quantity,unit_price,items(name)').eq('sale_id',saleId);
+ // تحميل بنود الفاتورة دون embed لعلاقة items لتجنب تعدد علاقات FK في Supabase.
+ const {data,error}=await sb.from('sale_items').select('id,item_id,quantity,unit_price').eq('sale_id',saleId);
  if(error){sel.innerHTML='<option value="">تعذر تحميل الأصناف</option>';msg('repReturnMsg',error.message,false);return;}
- sel.innerHTML='<option value="">اختر الصنف</option>'+(data||[]).map(x=>`<option value="${x.id}" data-item="${x.item_id}">${esc(x.items?.name||('صنف #'+x.item_id))} — المباع ${Number(x.quantity||0)}</option>`).join('');
+ const lines=data||[];
+ const itemIds=[...new Set(lines.map(x=>x.item_id).filter(x=>x!==null&&x!==undefined))];
+ let itemNameMap=new Map();
+ if(itemIds.length){
+   const {data:itemRows,error:itemError}=await sb.from('items').select('id,name').in('id',itemIds);
+   if(itemError){sel.innerHTML='<option value="">تعذر تحميل أسماء الأصناف</option>';msg('repReturnMsg','تعذر تحميل أسماء الأصناف: '+itemError.message,false);return;}
+   itemNameMap=new Map((itemRows||[]).map(x=>[String(x.id),x.name]));
+ }
+ sel.innerHTML='<option value="">اختر الصنف</option>'+lines.map(x=>`<option value="${x.id}" data-item="${x.item_id}">${esc(itemNameMap.get(String(x.item_id))||('صنف #'+x.item_id))} — المباع ${Number(x.quantity||0)}</option>`).join('');
 }
 async function repReturnLoadTargetWarehouses(){
  const sel=$('repReturnTarget');if(!sel||!currentSalesRep)return;
@@ -4592,9 +4601,18 @@ async function returnLoadLines(){
  const saleId=$('returnSaleSelect')?.value,sel=$('returnLineSelect');if(!sel)return;
  if(!saleId){sel.innerHTML='<option value="">اختر الفاتورة أولاً</option>';return;}
  sel.innerHTML='<option value="">جارٍ تحميل الأصناف...</option>';
- const {data,error}=await sb.from('sale_items').select('id,item_id,quantity,unit_price,items(name)').eq('sale_id',saleId);
+ // فصل قراءة بنود الفاتورة عن أسماء الأصناف لإزالة خطأ تعدد العلاقات بين sale_items و items.
+ const {data,error}=await sb.from('sale_items').select('id,item_id,quantity,unit_price').eq('sale_id',saleId);
  if(error){sel.innerHTML='<option value="">تعذر تحميل أصناف الفاتورة</option>';$('returnMsg').textContent=error.message;return;}
- sel.innerHTML='<option value="">اختر الصنف</option>'+(data||[]).map(x=>`<option value="${x.id}" data-qty="${x.quantity}" data-price="${x.unit_price}" data-item="${x.item_id}">${esc(x.items?.name||('صنف #'+x.item_id))} — المباع: ${Number(x.quantity||0)}</option>`).join('');
+ const lines=data||[];
+ const itemIds=[...new Set(lines.map(x=>x.item_id).filter(x=>x!==null&&x!==undefined))];
+ let itemNameMap=new Map();
+ if(itemIds.length){
+   const {data:itemRows,error:itemError}=await sb.from('items').select('id,name').in('id',itemIds);
+   if(itemError){sel.innerHTML='<option value="">تعذر تحميل أسماء الأصناف</option>';$('returnMsg').textContent='تعذر تحميل أسماء الأصناف: '+itemError.message;return;}
+   itemNameMap=new Map((itemRows||[]).map(x=>[String(x.id),x.name]));
+ }
+ sel.innerHTML='<option value="">اختر الصنف</option>'+lines.map(x=>`<option value="${x.id}" data-qty="${x.quantity}" data-price="${x.unit_price}" data-item="${x.item_id}">${esc(itemNameMap.get(String(x.item_id))||('صنف #'+x.item_id))} — المباع: ${Number(x.quantity||0)}</option>`).join('');
 }
 async function returnSubmitRequest(){
  const sale_id=$('returnSaleSelect').value,line_id=$('returnLineSelect').value,quantity=Number($('returnQty').value),reason=$('returnReason').value.trim();

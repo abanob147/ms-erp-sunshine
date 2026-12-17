@@ -3566,7 +3566,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   const missing=Number(row.month_missing_cost_lines||0)+Number(row.year_missing_cost_lines||0);
   $('dashProfitNote').textContent=missing?'تنبيه: توجد فواتير قديمة بلا تكلفة شراء محفوظة؛ لم تُحتسب هذه السطور ضمن مجمل الربح. صافي الربح = مجمل الربح ناقص المصروفات المسجلة.':'تم احتساب مجمل الربح من تكلفة الأصناف المسجلة وقت البيع، ثم خصم المصروفات المسجلة للوصول إلى صافي الربح.';
  };
- async function sunshineExpensesOnlyPage(){
+ window.sunshineExpensesOnlyPage=async function(){
   if(role!=='admin' && !(role==='employee' && !currentSalesRep && window.sunshineCanOpenModule?.('expenses'))){alert('ليس لديك صلاحية فتح قسم المصروفات.');return}
   page('المصروفات',`<h3>المصروفات</h3><p class="muted">تسجيل المصروفات التشغيلية والاطلاع عليها فقط. لا تظهر في هذا القسم تقارير الأرباح أو المبيعات أو المشتريات.</p>
    <div class="finance-section"><h4>تسجيل مصروف</h4><div class="finance-form">
@@ -3843,9 +3843,9 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   if(id==='expenses'){
    if(role!=='admin' && !(role==='employee' && !currentSalesRep && window.sunshineCanOpenModule?.('expenses'))){alert('لم يمنحك المدير صلاحية فتح قسم المصروفات.');return}
    document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');
-   ['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps','rep-collections','team-chat','placeholder'].forEach(x=>$(x)?.classList.add('hidden'));
-   $('placeholder').classList.remove('hidden');$('placeholder').classList.add('finance-page');$('pageTitle').textContent='المصروفات';$('placeholderTitle').textContent='المصروفات';
-   sunshineExpensesOnlyPage();return;
+   ['dashboard','items','warehouses','shipments','sales','returns','customers','sales-reps','rep-collections','team-chat','placeholder'].forEach(x=>document.getElementById(x)?.classList.add('hidden'));
+   const host=document.getElementById('placeholder');if(host){host.classList.remove('hidden');host.classList.add('finance-page');}const pageTitle=document.getElementById('pageTitle');if(pageTitle)pageTitle.textContent='المصروفات';const placeholderTitle=document.getElementById('placeholderTitle');if(placeholderTitle)placeholderTitle.textContent='المصروفات';
+   if(typeof window.sunshineExpensesOnlyPage==='function')window.sunshineExpensesOnlyPage();else alert('تعذر تشغيل صفحة المصروفات. أعد تحميل النسخة.');return;
   }
   return sunshinePreviousOpenPage.call(this,id,btn);
  };

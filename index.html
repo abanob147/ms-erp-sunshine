@@ -3660,12 +3660,24 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
       throw new Error('تعذر خصم المبلغ من الخزينة: '+cashError.message+(rollback.error?' — تعذر التراجع عن سجل المصروف تلقائياً؛ لا تعاود التسجيل قبل مراجعة المدير.':' — تم إلغاء سجل المصروف ولم يتم اعتماد العملية.'));
     }
     amountEl.value='';categoryEl.value='';if(descriptionEl)descriptionEl.value='';
+    // اعتبر العملية مكتملة فور نجاح تسجيل المصروف وحركة خصم الخزينة.
+    // تحديث واجهة العرض عملية منفصلة؛ فشلها لا يعني فشل الحفظ ولا يجب أن يدفع المستخدم لتكرار المصروف.
+    expenseSaved=false;
     if(msg){msg.className='msg ok';msg.textContent='تم حفظ المصروف وخصمه من الخزينة بنجاح. الرصيد المتبقي: '+fmtCash(cashBalance-amount)+' جنيه.'}
-    if(role==='admin'){await window.sunshineRunReports();if(window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard();}
-    else if(window.sunshineLoadExpensesOnly)await window.sunshineLoadExpensesOnly();
-    if(window.refreshFinancePage)await window.refreshFinancePage();
+    try{
+      if(document.getElementById('expensesOnlyResults') && window.sunshineLoadExpensesOnly){
+        await window.sunshineLoadExpensesOnly();
+      }else if(document.getElementById('rResults') && document.getElementById('rMsg') && window.sunshineRunReports){
+        await window.sunshineRunReports();
+      }
+      if(role==='admin'&&window.loadAdminProfitDashboard)await window.loadAdminProfitDashboard();
+      if(window.refreshFinancePage)await window.refreshFinancePage();
+    }catch(refreshError){
+      console.warn('Expense saved; UI refresh failed:',refreshError);
+      if(msg){msg.className='msg ok';msg.textContent='تم حفظ المصروف وخصمه من الخزينة بنجاح، لكن تعذر تحديث العرض تلقائياً. أعد فتح القسم لمشاهدة السجل.'}
+    }
   }catch(e){
-    if(msg){msg.className='msg error';msg.textContent=(e?.message||String(e))+(expenseSaved?' — يوجد سجل مصروف محفوظ؛ راجع الحركات قبل إعادة المحاولة.':'')}
+    if(msg){msg.className='msg error';msg.textContent=(e?.message||String(e))+(expenseSaved?' — تم حفظ سجل المصروف بالفعل؛ لا تعاود التسجيل قبل مراجعة سجل المصروفات والخزينة.':'')}
   }finally{if(btn)btn.disabled=false}
  };
  window.sunshinePrintReports=function(){

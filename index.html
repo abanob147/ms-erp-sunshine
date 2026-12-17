@@ -5445,6 +5445,25 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[onclick*=
       node.classList.add('hidden');
     });
 
+    // صفحة مرتجعات عهدة المندوب تُنشأ ديناميكياً؛ ثبّتها كصفحة مباشرة
+    // داخل main حتى لا يعرض النظام صفحة الصلاحيات/العنصر النائب بدلاً منها.
+    if (id === 'rep-returns') {
+      const repPage = document.getElementById('rep-returns');
+      const repSection = document.getElementById('repReturnRequestSection');
+      if (repPage && repPage.parentElement !== main) main.appendChild(repPage);
+      if (repPage) repPage.classList.remove('hidden');
+      if (repSection) {
+        if (repPage && repSection.parentElement !== repPage) repPage.appendChild(repSection);
+        repSection.classList.remove('hidden');
+        repSection.classList.remove('is-hidden-force');
+        repSection.removeAttribute('hidden');
+        repSection.style.removeProperty('display');
+      }
+      document.getElementById('placeholder')?.classList.add('hidden');
+      if (typeof window.repReturnInit === 'function') window.repReturnInit();
+      return;
+    }
+
     let target = directPages.has(id) ? document.getElementById(id) : null;
     if (target && target.parentElement === main) {
       target.classList.remove('hidden');

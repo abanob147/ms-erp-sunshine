@@ -1143,6 +1143,27 @@ function printRepCustomerStatement(){
 
 
 
+
+<script id="sunshine-rep-stock-receipt-ui">
+(function(){
+ function addPanel(){
+  const page=document.getElementById('rep-returns'); if(!page||document.getElementById('repStockReceiptPanel'))return;
+  const panel=document.createElement('div'); panel.id='repStockReceiptPanel'; panel.className='finance-section';
+  panel.innerHTML='<h4>طلبات استلام بضاعة لسيارة المندوب</h4><p class="muted">راجع الأصناف والكميات، ثم أكد الاستلام الفعلي. لن تدخل البضاعة إلى عهدتك قبل التأكيد.</p><div class="scroll"><table><thead><tr><th>التاريخ</th><th>الصنف</th><th>من مخزن</th><th>الكمية</th><th>ملاحظات</th><th>الحالة / الإجراء</th></tr></thead><tbody id="repStockReceiptRows"><tr><td colspan="6">اضغط تحديث لعرض الطلبات</td></tr></tbody></table></div><button type="button" class="secondary" onclick="sunshineLoadRepStockReceipts()">تحديث الطلبات</button><p id="repStockReceiptMsg" class="msg" aria-live="polite"></p>';
+  page.insertBefore(panel,page.firstChild);
+ }
+ window.sunshineLoadRepStockReceipts=async function(){
+  const body=document.getElementById('repStockReceiptRows'); if(!body||typeof sb==='undefined'||!sb)return; body.innerHTML='<tr><td colspan="6">جارٍ تحميل الطلبات...</td></tr>';
+  const {data,error}=await sb.rpc('sunshine_list_my_rep_stock_transfer_requests');
+  if(error){body.innerHTML='<tr><td colspan="6" style="color:#b42318">تعذر تحميل طلبات الاستلام: '+(window.esc?esc(error.message):error.message)+'</td></tr>';return;}
+  const rows=data||[]; body.innerHTML=rows.map(r=>{const safe=x=>typeof esc==='function'?esc(x??''):String(x??'');const status=r.status==='pending'?'بانتظار تأكيدك':r.status==='accepted'?'تم الاستلام':r.status==='rejected'?'مرفوض':'—';const action=r.status==='pending'?'<button type="button" onclick="sunshineAcceptRepStockReceipt('+Number(r.id)+')">تأكيد استلام البضاعة</button> <button type="button" class="secondary" onclick="sunshineRejectRepStockReceipt('+Number(r.id)+')">رفض</button>':'';return '<tr><td>'+safe(r.created_at?new Date(r.created_at).toLocaleString('ar-EG'):'')+'</td><td>'+safe(r.item_name)+'</td><td>'+safe(r.from_warehouse_name)+'</td><td>'+Number(r.quantity||0).toLocaleString('ar-EG')+'</td><td>'+safe(r.notes)+'</td><td>'+status+' '+action+'</td></tr>';}).join('')||'<tr><td colspan="6">لا توجد طلبات استلام</td></tr>';
+ };
+ window.sunshineAcceptRepStockReceipt=async function(id){if(!confirm('هل استلمت الصنف والكمية فعليًا؟ بعد التأكيد ستضاف الكمية إلى مخزن سيارتك.'))return;const {data,error}=await sb.rpc('sunshine_accept_rep_stock_transfer_request',{p_request_id:Number(id)});if(error){alert('تعذر تأكيد الاستلام: '+error.message);return;}if(!data||data.success!==true){alert(data?.message||'لم يتم تأكيد الاستلام');return;}alert(data.message||'تم تأكيد الاستلام');await window.sunshineLoadRepStockReceipts();};
+ window.sunshineRejectRepStockReceipt=async function(id){const reason=prompt('سبب رفض الاستلام (اختياري):','');if(reason===null)return;const {data,error}=await sb.rpc('sunshine_reject_rep_stock_transfer_request',{p_request_id:Number(id),p_reason:reason.trim()||null});if(error){alert('تعذر رفض الطلب: '+error.message);return;}alert(data?.message||'تم رفض الطلب');await window.sunshineLoadRepStockReceipts();};
+ function install(){addPanel();const original=window.openPage;if(typeof original==='function'&&!original.__repReceiptWrapped){const wrapped=function(id){const result=original.apply(this,arguments);if(id==='rep-returns'){addPanel();window.sunshineLoadRepStockReceipts();}return result;};wrapped.__repReceiptWrapped=true;window.openPage=wrapped;}}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();setTimeout(install,500);
+})();
+</script>
 </body></html>`);w.document.close();w.onload=()=>{w.focus();w.print();};
 }
 
@@ -1377,7 +1398,7 @@ async function loadWarehouseLedger(){if(!sb)return;
  const submit=$('transferSubmitBtn'),help=$('transferHelp');
  if(submit)submit.textContent='تنفيذ التحويل';
  if(help)help.textContent='يمكن للمدير والموظف نقل البضاعة مباشرة بين المخازن ومخازن سيارات المندوبين دون طلب اعتماد.';
- const reqSection=$('warehouseTransferRequestsSection');if(reqSection)reqSection.style.display='none';const filter=$('warehouseFilter')?.value||'';const {data,error}=await sb.from('item_warehouse_stock').select('item_id,warehouse_id,quantity').order('item_id');if(error){$('warehouseRows').innerHTML='<tr><td colspan="6">تعذر تحميل أرصدة المخازن: '+esc(error.message)+'</td></tr>';return}warehouseBalancesCache=data||[];renderWarehouseLedger();const {data:moves,error:me}=await sb.from('stock_movements').select('id,movement_date,movement_type,item_id,from_warehouse_id,to_warehouse_id,quantity,notes').eq('hidden_from_view',false).order('created_at',{ascending:false}).limit(100);if(!me){const itemMap=new Map(itemsCache.map(x=>[String(x.id),x.name]));$('warehouseMoves').innerHTML=(moves||[]).filter(m=>!filter||String(m.from_warehouse_id)===String(filter)||String(m.to_warehouse_id)===String(filter)).map(m=>`<tr><td>${esc(m.movement_date||'')}</td><td>${esc(({SALE:'بيع',PURCHASE:'شراء',TRANSFER:'تحويل',OPENING:'رصيد افتتاحي'}[m.movement_type]||m.movement_type))}</td><td>${esc(itemMap.get(String(m.item_id))||'')}</td><td>${esc(warehouseName(m.from_warehouse_id)||'—')}</td><td>${esc(warehouseName(m.to_warehouse_id)||'—')}</td><td>${Number(m.quantity||0).toLocaleString('ar-EG')}</td><td>${esc(m.notes||'')}</td></tr>`).join('')||'<tr><td colspan="7">لا توجد حركات مسجلة</td></tr>'}}
+ const reqSection=$('warehouseTransferRequestsSection');if(reqSection)reqSection.style.display='none';const filter=$('warehouseFilter')?.value||'';const {data,error}=await sb.from('item_warehouse_stock').select('item_id,warehouse_id,quantity').order('item_id');if(error){$('warehouseRows').innerHTML='<tr><td colspan="6">تعذر تحميل أرصدة المخازن: '+esc(error.message)+'</td></tr>';return}warehouseBalancesCache=data||[];renderWarehouseLedger();let moveQuery=sb.from('stock_movements').select('id,movement_date,movement_type,item_id,from_warehouse_id,to_warehouse_id,quantity,notes,created_at').order('created_at',{ascending:false}).limit(100);let {data:moves,error:me}=await moveQuery; if(me && /hidden_from_view|column .* does not exist/i.test(me.message||'')){({data:moves,error:me}=await sb.from('stock_movements').select('id,movement_date,movement_type,item_id,from_warehouse_id,to_warehouse_id,quantity,notes,created_at').order('created_at',{ascending:false}).limit(100));} const movesBody=$('warehouseMoves'); if(me){if(movesBody)movesBody.innerHTML='<tr><td colspan="7" style="color:#b42318">تعذر تحميل سجل الحركات: '+esc(me.message)+' — راجع صلاحيات قراءة جدول stock_movements.</td></tr>';}else{const itemMap=new Map(itemsCache.map(x=>[String(x.id),x.name]));if(movesBody)movesBody.innerHTML=(moves||[]).filter(m=>!filter||String(m.from_warehouse_id)===String(filter)||String(m.to_warehouse_id)===String(filter)).map(m=>`<tr><td>${esc(m.movement_date||'')}</td><td>${esc(({SALE:'بيع',PURCHASE:'شراء',TRANSFER:'تحويل',OPENING:'رصيد افتتاحي'}[m.movement_type]||m.movement_type))}</td><td>${esc(itemMap.get(String(m.item_id))||'')}</td><td>${esc(warehouseName(m.from_warehouse_id)||'—')}</td><td>${esc(warehouseName(m.to_warehouse_id)||'—')}</td><td>${Number(m.quantity||0).toLocaleString('ar-EG')}</td><td>${esc(m.notes||'')}</td></tr>`).join('')||'<tr><td colspan="7">لا توجد حركات مسجلة</td></tr>'}}
 function renderWarehouseLedger(){const wid=$('warehouseFilter')?.value||'';if(!wid){$('warehouseRows').innerHTML='<tr><td colspan="6">اختر مخزنًا لعرض كشفه</td></tr>';if($('warehouseStats'))$('warehouseStats').innerHTML='';return}const search=($('warehouseSearch')?.value||'').trim().toLowerCase();const rows=warehouseBalancesCache.filter(b=>String(b.warehouse_id)===String(wid)).map(b=>({b,x:itemsCache.find(x=>String(x.id)===String(b.item_id))})).filter(v=>v.x&&(!search||v.x.name.toLowerCase().includes(search)));const totalQty=rows.reduce((n,v)=>n+Number(v.b.quantity||0),0),totalValue=rows.reduce((n,v)=>n+Number(v.b.quantity||0)*Number(v.x.sale_price||0),0);$('warehouseStats').innerHTML=`<div class="finance-stat"><b>عدد الأصناف</b><strong>${rows.length}</strong></div><div class="finance-stat"><b>إجمالي الكميات</b><strong>${totalQty.toLocaleString('ar-EG')}</strong></div><div class="finance-stat"><b>إجمالي القيمة بسعر البيع</b><strong>${totalValue.toLocaleString('ar-EG')} ج.م</strong></div>`;$('warehouseRows').innerHTML=rows.map(({b,x})=>`<tr><td>${esc(x.sku||'')}</td><td>${esc(x.name)}</td><td>${esc(x.unit||'')}</td><td>${Number(b.quantity||0).toLocaleString('ar-EG')}</td><td>${Number(x.sale_price||0).toLocaleString('ar-EG')}</td><td>${(Number(b.quantity||0)*Number(x.sale_price||0)).toLocaleString('ar-EG')}</td></tr>`).join('')||'<tr><td colspan="6">لا توجد أصناف بهذا المخزن</td></tr>'}
 async function loadWarehouseTransferRequests(){
  const body=$('warehouseTransferRequests');if(!body||!sb)return;
@@ -1395,11 +1416,26 @@ async function transferWarehouseStock(){
  const btn=$('transferSubmitBtn');if(btn){btn.disabled=true;btn.textContent='جارٍ الإرسال...'}
  try{
    let result;
-   // المدير والموظف ينفذان التحويل مباشرة من خلال نفس الإجراء الذري.
-   result=await sb.rpc('transfer_stock_between_warehouses',{p_item_id:item,p_from_warehouse_id:from,p_to_warehouse_id:to,p_quantity:qty,p_movement_date:date,p_notes:notes||null});
-   if(result.error)throw result.error;
-   if(!result.data||result.data.success!==true)throw new Error(result.data?.message||'لم تؤكد قاعدة البيانات نجاح التحويل');
-   msg('transferMsg','تم التحويل مباشرة بنجاح، وتم تحديث رصيد المخزنين وتسجيل الحركة.',true);
+   if(role==='employee'){
+     const {data:repMap,error:repMapError}=await sb.from('sales_rep_warehouses').select('warehouse_id').eq('warehouse_id',to).eq('is_active',true).maybeSingle();
+     if(repMapError)throw repMapError;
+     if(repMap){
+       result=await sb.rpc('sunshine_create_rep_stock_transfer_request',{p_item_id:item,p_from_warehouse_id:from,p_to_warehouse_id:to,p_quantity:qty,p_movement_date:date,p_notes:notes||null});
+       if(result.error)throw result.error;
+       if(!result.data||result.data.success!==true)throw new Error(result.data?.message||'لم يتم إرسال طلب الاستلام');
+       msg('transferMsg','تم إرسال طلب الاستلام للمندوب. لن تُخصم أو تُضاف الكمية إلا بعد تأكيده الاستلام.',true);
+     }else{
+       result=await sb.rpc('transfer_stock_between_warehouses',{p_item_id:item,p_from_warehouse_id:from,p_to_warehouse_id:to,p_quantity:qty,p_movement_date:date,p_notes:notes||null});
+       if(result.error)throw result.error;
+       if(!result.data||result.data.success!==true)throw new Error(result.data?.message||'لم تؤكد قاعدة البيانات نجاح التحويل');
+       msg('transferMsg','تم التحويل بنجاح وتسجيل الحركة.',true);
+     }
+   }else{
+     result=await sb.rpc('transfer_stock_between_warehouses',{p_item_id:item,p_from_warehouse_id:from,p_to_warehouse_id:to,p_quantity:qty,p_movement_date:date,p_notes:notes||null});
+     if(result.error)throw result.error;
+     if(!result.data||result.data.success!==true)throw new Error(result.data?.message||'لم تؤكد قاعدة البيانات نجاح التحويل');
+     msg('transferMsg','تم التحويل بنجاح وتسجيل الحركة.',true);
+   }
    await loadWarehouseLedger();await loadItems();
    $('transferQty').value='1';$('transferNotes').value='';
  }catch(e){msg('transferMsg','تعذر إتمام العملية: '+(e?.message||String(e)),false)}

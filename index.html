@@ -3634,6 +3634,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   alert('تم تعديل المصروف وتحديث الخزينة النقدية بنجاح.');
  };
  window.sunshineDeleteExpenseOnly=async function(id){
+  id=Number(id);if(!Number.isSafeInteger(id)||id<=0){alert('رقم المصروف غير صحيح.');return}
   if(role!=='admin'){alert('حذف المصروفات متاح للمدير فقط.');return}
   if(!confirm('سيتم حذف المصروف وإلغاء حركة الخصم المرتبطة به وإعادة المبلغ إلى الخزينة النقدية. هل تريد المتابعة؟'))return;
   const {data:result,error}=await sb.rpc('sunshine_admin_delete_operating_expense',{p_expense_id:id});
@@ -3692,6 +3693,7 @@ window.openPage=function(id,btn){if(id==='purchases'){if(typeof sb==='undefined'
   w.document.close();
  };
  window.sunshineDeleteExpense=async function(id){
+  id=Number(id);if(!Number.isSafeInteger(id)||id<=0){alert('رقم المصروف غير صحيح.');return}
   if(role!=='admin'||!confirm('سيتم حذف المصروف وإلغاء حركة الخصم المرتبطة به وإعادة المبلغ إلى الخزينة. هل تريد المتابعة؟'))return;
   const {data:result,error}=await sb.rpc('sunshine_admin_delete_operating_expense',{p_expense_id:id});
   if(error||!result?.success){$('rMsg').textContent='تعذر حذف المصروف: '+(error?.message||result?.message||'لم تؤكد قاعدة البيانات نجاح العملية.');return}

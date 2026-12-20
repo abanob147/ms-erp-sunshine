@@ -1969,7 +1969,7 @@ function calcShipmentItemTotals(){
   valueUsd+=value;
  });
  const summary=$('shipmentItemsSummary');if(summary)summary.innerHTML=`<span>إجمالي القطع: ${pieceCount.toLocaleString('en-US')}</span><span>إجمالي الوزن: ${weightKg.toLocaleString('en-US',{maximumFractionDigits:3})} كجم</span><span>إجمالي قيمة الأصناف: ${valueUsd.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} USD</span>`;
- const invoice=$('invoice');if(invoice){invoice.readOnly=rows.length>0;if(rows.length)invoice.value=valueUsd.toFixed(2);}
+ const invoice=$('invoice');if(invoice){invoice.readOnly=rows.length>0;/* لا تستبدل قيمة الفاتورة اليدوية بصفر لمجرد إضافة صف صنف فارغ. */if(rows.length&&valueUsd>0)invoice.value=valueUsd.toFixed(2);}
  calcShipmentCosts();
 }
 function replaceShipmentItemRows(lines){

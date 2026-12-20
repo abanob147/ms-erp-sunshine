@@ -1899,6 +1899,13 @@ let shipmentItemsLoading=false;
 let shipmentOriginalItemCount=0;
 function addShipmentItemRow(item={}){
  const body=$('shipmentItemRows');if(!body)return;
+ // احتفظ بمدخلات الشحنة المالية قبل إضافة صف جديد؛ إضافة الصنف لا ينبغي أن تصفّر سعر الصرف أو المصروفات.
+ const preserved={
+  usdRate:$('usdRate')?.value ?? '',
+  customsCost:$('customsCost')?.value ?? '0',
+  seaFreight:$('seaFreight')?.value ?? '0',
+  clearanceCost:$('clearanceCost')?.value ?? '0'
+ };
  const tr=document.createElement('tr');
  tr.innerHTML=`<td><input class="si-name" type="text" maxlength="180" placeholder="اكتب اسم الصنف" value="${esc(item.item_name||'')}"></td>
  <td><select class="si-method" onchange="toggleShipmentItemMethod(this);calcShipmentItemTotals()"><option value="piece">بالقطعة</option><option value="weight">بالوزن</option></select></td>
@@ -1913,6 +1920,11 @@ function addShipmentItemRow(item={}){
  tr.querySelector('.si-method').value=item.purchase_method||'piece';
  tr.querySelector('.si-basis').value=item.price_basis||'kg';
  toggleShipmentItemMethod(tr.querySelector('.si-method'));
+ // استرجاع القيم المالية كما أدخلها المستخدم ثم إعادة حساب قيمة الجنيه من إجمالي الدولار × السعر اليدوي.
+ if($('usdRate'))$('usdRate').value=preserved.usdRate;
+ if($('customsCost'))$('customsCost').value=preserved.customsCost;
+ if($('seaFreight'))$('seaFreight').value=preserved.seaFreight;
+ if($('clearanceCost'))$('clearanceCost').value=preserved.clearanceCost;
  calcShipmentItemTotals();
 }
 function toggleShipmentItemMethod(sel){

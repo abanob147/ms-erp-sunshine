@@ -2765,7 +2765,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
 /* وحدة الحسابات والخزينة — متوافقة مع schema SQL Sunshine */
 (function(){
   const originalOpenPage=window.openPage;
-  let financeBanks=[], financeTx=[], financeLogTx=[], financeCustomers=[], financeSettings=null, financeChecks=[], financeBalanceSnapshots=[], editingCheckId=null;
+  let financeBanks=[], financeTx=[], financeLogTx=[], financeCustomers=[], financeSettings=null, financeChecks=[], checkCollectionBanks=[], financeBalanceSnapshots=[], editingCheckId=null;
   const money=n=>Number(n||0).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' جنيه';
   const today=()=>new Date().toISOString().slice(0,10);
   const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2861,21 +2861,137 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
   if(!document.getElementById('sunshine-check-collected-style')){const st=document.createElement('style');st.id='sunshine-check-collected-style';st.textContent='.sunshine-check-collected-btn{background:#168b55!important;color:#fff!important;border:0!important;border-radius:9px!important;padding:10px 14px!important;font-weight:800!important;font-size:14px!important;white-space:nowrap;box-shadow:0 3px 9px rgba(22,139,85,.22);cursor:pointer}.sunshine-check-collected-btn:hover{background:#0f7546!important;transform:translateY(-1px)}.sunshine-check-status-collected{display:inline-block;background:#e5f7ed;color:#087443;border:1px solid #a8e4c2;border-radius:20px;padding:5px 10px;font-weight:800}.sunshine-check-status-pending{display:inline-block;background:#fff5e5;color:#925900;border:1px solid #f3d49b;border-radius:20px;padding:5px 10px;font-weight:700}';document.head.appendChild(st)}
   function checkTableRows(){
     const canCollect=role==='admin';
-    return financeChecks.map(c=>{const collected=c.status==='collected';const collectButton=canCollect&&!collected?`<button type="button" class="sunshine-check-collected-btn" onclick="markCompanyCheckCollected('${String(c.id)}')">✓ تم التحصيل</button>`:'';return `<tr><td>${safe(c.check_number)}</td><td>${safe(c.bank_name||'')}</td><td>${safe(c.drawer_name||'')}</td><td>${safe(financeCustomers.find(x=>String(x.id)===String(c.customer_id))?.name||'—')}</td><td>${money(c.amount)}</td><td>${safe(c.issue_date||'')}</td><td>${safe(c.collection_date||'')}</td><td><span class="${collected?'sunshine-check-status-collected':'sunshine-check-status-pending'}">${collected?'تم التحصيل':'لم يتم التحصيل'}</span></td><td><button type="button" class="secondary" onclick="showCheckImage('${String(c.id)}')">عرض الصورة</button></td><td>${collectButton} <button type="button" style="background:#168b55" onclick="sendCheckReminderWhatsApp('${String(c.id)}')">تذكير واتساب</button>${role==='admin'?` <button type="button" class="secondary" onclick="editCompanyCheck('${String(c.id)}')">تعديل</button> <button type="button" style="background:#a11" onclick="deleteCompanyCheck('${String(c.id)}')">حذف</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="10">لا توجد شيكات مسجلة.</td></tr>';
+    return financeChecks.map(c=>{
+      const collected=c.status==='collected';
+      const collectButtons=canCollect&&!collected
+        ? `<button type="button" class="sunshine-check-collected-btn check-collection-action" data-check-id="${safe(c.id)}" onclick="markCompanyCheckCollectedCash('${String(c.id)}')">✓ تم التحصيل نقدًا</button>
+           <button type="button" class="check-collection-action" data-check-id="${safe(c.id)}" style="background:#1769aa;color:#fff;border:0;border-radius:8px;padding:8px 10px;margin:3px;cursor:pointer;font-weight:700" onclick="openCompanyCheckBankCollection('${String(c.id)}')">✓ تم التحصيل بنكي</button>`
+        : '';
+      return `<tr>
+        <td>${safe(c.check_number)}</td>
+        <td>${safe(c.bank_name||'')}</td>
+        <td>${safe(c.drawer_name||'')}</td>
+        <td>${safe(financeCustomers.find(x=>String(x.id)===String(c.customer_id))?.name||'—')}</td>
+        <td>${money(c.amount)}</td>
+        <td>${safe(c.issue_date||'')}</td>
+        <td>${safe(c.collection_date||'')}</td>
+        <td><span class="${collected?'sunshine-check-status-collected':'sunshine-check-status-pending'}">${collected?'تم التحصيل':'لم يتم التحصيل'}</span></td>
+        <td><button type="button" class="secondary" onclick="showCheckImage('${String(c.id)}')">عرض الصورة</button></td>
+        <td>${collectButtons} <button type="button" style="background:#168b55" onclick="sendCheckReminderWhatsApp('${String(c.id)}')">تذكير واتساب</button>${role==='admin'?` <button type="button" class="secondary" onclick="editCompanyCheck('${String(c.id)}')">تعديل</button> <button type="button" style="background:#a11" onclick="deleteCompanyCheck('${String(c.id)}')">حذف</button>`:''}</td>
+      </tr>`;
+    }).join('')||'<tr><td colspan="10">لا توجد شيكات مسجلة.</td></tr>';
   }
-  window.markCompanyCheckCollected=async function(id){
+
+  async function submitCompanyCheckCollection(id, accountType, bankId){
     if(role!=='admin'){alert('اعتماد تحصيل الشيك متاح للمدير فقط.');return}
-    const check=financeChecks.find(c=>String(c.id)===String(id));if(!check){alert('لم يتم العثور على الشيك. حدّث القائمة وحاول مرة أخرى.');return}
-    if(check.status==='collected'){alert('هذا الشيك مسجل بالفعل بأنه تم تحصيله.');return}
-    if(!confirm('تأكيد تحصيل الشيك رقم '+(check.check_number||id)+'؟'))return;
+    const check=financeChecks.find(c=>String(c.id)===String(id));
+    if(!check){alert('لم يتم العثور على الشيك. حدّث القائمة وحاول مرة أخرى.');return}
+    if(check.status==='collected'){alert('هذا الشيك مسجل بالفعل بأنه تم تحصيله، ولا يمكن تحصيله مرة أخرى.');return}
     if(!check.customer_id){alert('لا يمكن تحصيل الشيك قبل ربطه بعميل. افتح تعديل الشيك واختر العميل ثم احفظ.');return}
-    const {data,error}=await sb.rpc('collect_company_check',{p_check_id:String(id)});
-    if(error){alert('تعذر تحصيل الشيك وتحديث مديونية العميل: '+error.message);return}
-    if(!data||data.success!==true){alert(data?.message||'لم تؤكد قاعدة البيانات إتمام التحصيل.');return}
+    if(accountType==='bank'){
+      const chosen=checkCollectionBanks.find(b=>String(b.id)===String(bankId));
+      if(!chosen){alert('اختر حسابًا بنكيًا نشطًا من حسابات الشركة.');return}
+    }else if(accountType!=='cash'){
+      alert('طريقة التحصيل غير صحيحة.');return;
+    }
+    const bank=accountType==='bank'?checkCollectionBanks.find(b=>String(b.id)===String(bankId)):null;
+    const methodLabel=accountType==='bank'
+      ? 'الحساب البنكي: '+bank.bank_name+' — '+(bank.account_name||'')
+      : 'الخزنة النقدية الرئيسية';
+    if(!confirm('تأكيد تحصيل الشيك رقم '+(check.check_number||id)+' بقيمة '+money(check.amount)+'؟\nطريقة التحصيل: '+methodLabel+'\nسيتم تسجيل المبلغ في الحساب المختار وخصمه من مديونية العميل.'))return;
+
+    document.querySelectorAll('.check-collection-action[data-check-id="'+String(id)+'"]').forEach(b=>b.disabled=true);
+    let response;
+    try{
+      response=await sb.rpc('collect_company_check',{
+        p_check_id:String(id),
+        p_collection_account_type:accountType,
+        p_bank_account_id:accountType==='bank'?Number(bankId):null
+      });
+    }catch(requestError){
+      document.querySelectorAll('.check-collection-action[data-check-id="'+String(id)+'"]').forEach(b=>b.disabled=false);
+      alert('حدث خطأ أثناء إرسال طلب التحصيل: '+(requestError?.message||requestError));
+      return;
+    }
+    const {data,error}=response||{};
+    if(error){
+      document.querySelectorAll('.check-collection-action[data-check-id="'+String(id)+'"]').forEach(b=>b.disabled=false);
+      alert('تعذر تحصيل الشيك وتحديث حساب العميل والحساب المالي: '+error.message);
+      return;
+    }
+    if(!data||data.success!==true){
+      document.querySelectorAll('.check-collection-action[data-check-id="'+String(id)+'"]').forEach(b=>b.disabled=false);
+      alert(data?.message||'لم تؤكد قاعدة البيانات إتمام التحصيل.');
+      return;
+    }
+    const modal=document.getElementById('companyCheckBankCollectionModal');
+    if(modal)modal.remove();
     await window.refreshChecksPage();
     if(typeof window.refreshFinancePage==='function')await window.refreshFinancePage();
-    alert(data.already_collected?'هذا الشيك تم تحصيله واحتساب أثره في كشف العميل من قبل.':'تم تحصيل الشيك وخصم قيمته من مديونية العميل بنجاح.');
+    if(data.already_collected){
+      alert('هذا الشيك تم تحصيله بالفعل. لن يتم تسجيل تحصيل جديد.');
+    }else{
+      alert(accountType==='bank'
+        ? 'تم تحصيل الشيك بنكيًا بنجاح، وإضافة قيمته إلى الحساب البنكي المختار وخصمها من مديونية العميل.'
+        : 'تم تحصيل الشيك نقدًا بنجاح، وإضافة قيمته إلى الخزنة وخصمها من مديونية العميل.');
+    }
+  }
+
+  window.markCompanyCheckCollectedCash=async function(id){
+    await submitCompanyCheckCollection(id,'cash',null);
   };
+
+  window.openCompanyCheckBankCollection=async function(id){
+    if(role!=='admin'){alert('اعتماد تحصيل الشيك متاح للمدير فقط.');return}
+    const check=financeChecks.find(c=>String(c.id)===String(id));
+    if(!check){alert('لم يتم العثور على الشيك. حدّث القائمة وحاول مرة أخرى.');return}
+    if(check.status==='collected'){alert('هذا الشيك مسجل بالفعل بأنه تم تحصيله.');return}
+    if(!check.customer_id){alert('لا يمكن تحصيل الشيك قبل ربطه بعميل.');return}
+    const {data:banks,error:bankError}=await sb.from('bank_accounts')
+      .select('id,bank_name,account_name,account_number,is_active')
+      .eq('is_active',true)
+      .order('bank_name',{ascending:true});
+    if(bankError){alert('تعذر تحميل حسابات الشركة البنكية: '+bankError.message);return}
+    checkCollectionBanks=banks||[];
+    if(!checkCollectionBanks.length){alert('لا توجد حسابات بنكية نشطة مسجلة للشركة. أضف حسابًا بنكيًا أولاً من الحسابات والخزينة.');return}
+    const old=document.getElementById('companyCheckBankCollectionModal');
+    if(old)old.remove();
+    const modal=document.createElement('div');
+    modal.id='companyCheckBankCollectionModal';
+    modal.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(10,15,25,.62);display:flex;align-items:center;justify-content:center;padding:18px;direction:rtl';
+    const options=checkCollectionBanks.map(b=>`<option value="${safe(b.id)}">${safe(b.bank_name)}${b.account_name?' — '+safe(b.account_name):''}${b.account_number?' — '+safe(b.account_number):''}</option>`).join('');
+    modal.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="companyCheckBankTitle" style="width:min(460px,96vw);background:#fff;border-radius:14px;padding:22px;box-shadow:0 18px 55px #0005;color:#222">
+      <h3 id="companyCheckBankTitle" style="margin:0 0 8px;color:#172b4d">اختيار الحساب البنكي للتحصيل</h3>
+      <p style="margin:0 0 14px;color:#555">الشيك رقم <b>${safe(check.check_number)}</b> — القيمة <b>${money(check.amount)}</b></p>
+      <label for="companyCheckBankSelect" style="display:block;margin-bottom:7px;font-weight:700">حساب الشركة الذي تم إيداع الشيك فيه</label>
+      <select id="companyCheckBankSelect" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit">
+        <option value="">اختر البنك</option>${options}
+      </select>
+      <div style="display:flex;gap:9px;justify-content:flex-start;margin-top:18px;flex-wrap:wrap">
+        <button type="button" onclick="confirmCompanyCheckBankCollection('${String(id)}')" style="background:#1769aa;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer">تأكيد التحصيل البنكي</button>
+        <button type="button" onclick="closeCompanyCheckBankCollection()" style="background:#eef2f7;color:#263238;border:1px solid #cbd5e1;border-radius:8px;padding:10px 16px;cursor:pointer">إلغاء</button>
+      </div>
+    </div>`;
+    modal.addEventListener('click',e=>{if(e.target===modal)modal.remove()});
+    document.body.appendChild(modal);
+    document.getElementById('companyCheckBankSelect')?.focus();
+  };
+
+  window.closeCompanyCheckBankCollection=function(){
+    const modal=document.getElementById('companyCheckBankCollectionModal');
+    if(modal)modal.remove();
+  };
+
+  window.confirmCompanyCheckBankCollection=async function(id){
+    const select=document.getElementById('companyCheckBankSelect');
+    const bankId=select?.value||'';
+    if(!bankId){alert('اختر الحساب البنكي أولاً.');select?.focus();return}
+    const button=document.querySelector('#companyCheckBankCollectionModal button[onclick^="confirmCompanyCheckBankCollection"]');
+    if(button)button.disabled=true;
+    await submitCompanyCheckCollection(id,'bank',bankId);
+    if(button&&document.body.contains(button))button.disabled=false;
+  };
+
   function renderCheckAlertBadge(){
     const todayDate=new Date();todayDate.setHours(0,0,0,0);
     const due=financeChecks.filter(c=>c.status!=='collected'&&c.collection_date).filter(c=>{
@@ -2895,7 +3011,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
         <div><label>قيمة الشيك بالجنيه المصري</label><input id="checkAmount" type="number" min="0.01" step="0.01"></div>
         <div><label>تاريخ إصدار الشيك</label><input id="checkIssueDate" type="date" value="${today()}"></div>
         <div><label>موعد التحصيل</label><input id="checkCollectionDate" type="date"></div>
-        <div><label>حالة الشيك</label><select id="checkStatus"><option value="pending">لم يتم التحصيل</option>${role==='admin'?'<option value="collected">تم التحصيل</option>':''}</select></div>
+        <div><label>حالة الشيك</label><select id="checkStatus" disabled title="تتغير حالة الشيك تلقائيًا بعد اعتماد التحصيل"><option value="pending">لم يتم التحصيل</option><option value="collected">تم التحصيل</option></select><small class="muted">تتغير الحالة تلقائيًا من أزرار التحصيل فقط.</small></div>
         <div><label>صورة الشيك</label><input id="checkImage" type="file" accept="image/*,.jfif,.jpg,.jpeg,.png,.webp"><small class="muted">صورة بحد أقصى 2 ميجابايت.</small></div>
         <div style="grid-column:1/-1"><label>بيانات / ملاحظات الشيك</label><textarea id="checkNotes" rows="2" style="width:100%;padding:10px;border:1px solid #d9d5df;border-radius:8px"></textarea></div>
       </div><div class="finance-actions"><button type="button" onclick="saveCompanyCheck()">حفظ الشيك</button><button type="button" class="secondary" onclick="resetCheckForm()">تفريغ الحقول</button></div><p id="checkMsg" class="msg"></p></div>
@@ -3282,7 +3398,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
       catch(e){financeMsg('checkMsg',e.message,false);return}}
     const customerId=el('checkCustomer')?.value||'';
     if(!customerId){financeMsg('checkMsg','لا يمكن تسجيل الشيك بدون اختيار اسم العميل صاحب الشيك.',false);el('checkCustomer')?.focus();return}
-    const row={check_number:number,bank_name:bank,drawer_name:drawer||null,customer_id:customerId,amount,issue_date:issue||null,collection_date:collection,notes:el('checkNotes').value.trim()||null,status:role==='admin'?el('checkStatus').value:'pending'};
+    const row={check_number:number,bank_name:bank,drawer_name:drawer||null,customer_id:customerId,amount,issue_date:issue||null,collection_date:collection,notes:el('checkNotes').value.trim()||null,status:(editingCheckId!==null?(financeChecks.find(x=>String(x.id)===String(editingCheckId))?.status||'pending'):'pending')};
     if(imageData)row.image_data=imageData;
     let result;
     if(editingCheckId!==null)result=await sb.from('company_checks').update(row).eq('id',editingCheckId);

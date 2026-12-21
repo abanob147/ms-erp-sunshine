@@ -801,6 +801,7 @@ window.SUNSHINE_EMPLOYEE_MODULES=[
  {id:'customers',name:'العملاء وكشوف الحسابات',group:'المبيعات والعملاء'},
  {id:'accounts',name:'الحسابات والخزينة (القبض والصرف)',group:'الحسابات'},
  {id:'checks',name:'الشيكات',group:'الحسابات'},
+ {id:'check_collection',name:'اعتماد الشيكات',group:'الحسابات'},
  {id:'rep-collections',name:'تحصيلات المندوبين',group:'المندوبون'},
  {id:'rep-returns',name:'مرتجعات عهدة المندوب',group:'المندوبون'},
  {id:'suppliers',name:'الموردون',group:'المشتريات'},
@@ -2872,7 +2873,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
   };
   if(!document.getElementById('sunshine-check-collected-style')){const st=document.createElement('style');st.id='sunshine-check-collected-style';st.textContent='.sunshine-check-collected-btn{background:#168b55!important;color:#fff!important;border:0!important;border-radius:9px!important;padding:10px 14px!important;font-weight:800!important;font-size:14px!important;white-space:nowrap;box-shadow:0 3px 9px rgba(22,139,85,.22);cursor:pointer}.sunshine-check-collected-btn:hover{background:#0f7546!important;transform:translateY(-1px)}.sunshine-check-status-collected{display:inline-block;background:#e5f7ed;color:#087443;border:1px solid #a8e4c2;border-radius:20px;padding:5px 10px;font-weight:800}.sunshine-check-status-pending{display:inline-block;background:#fff5e5;color:#925900;border:1px solid #f3d49b;border-radius:20px;padding:5px 10px;font-weight:700}';document.head.appendChild(st)}
   function checkTableRows(){
-    const canCollect=role==='admin';
+    const canCollect=role==='admin'||(role==='employee'&&!currentSalesRep&&sunshineCanOpenModule('check_collection'));
     return financeChecks.map(c=>{
       const collected=c.status==='collected';
       const collectButtons=canCollect&&!collected
@@ -2895,7 +2896,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
   }
 
   async function submitCompanyCheckCollection(id, accountType, bankId){
-    if(role!=='admin'){alert('اعتماد تحصيل الشيك متاح للمدير فقط.');return}
+    if(role!=='admin'&&!(role==='employee'&&!currentSalesRep&&sunshineCanOpenModule('check_collection'))){alert('لم يمنحك المدير صلاحية اعتماد الشيكات.');return}
     const check=financeChecks.find(c=>String(c.id)===String(id));
     if(!check){alert('لم يتم العثور على الشيك. حدّث القائمة وحاول مرة أخرى.');return}
     if(check.status==='collected'){alert('هذا الشيك مسجل بالفعل بأنه تم تحصيله، ولا يمكن تحصيله مرة أخرى.');return}
@@ -2954,7 +2955,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
   };
 
   window.openCompanyCheckBankCollection=async function(id){
-    if(role!=='admin'){alert('اعتماد تحصيل الشيك متاح للمدير فقط.');return}
+    if(role!=='admin'&&!(role==='employee'&&!currentSalesRep&&sunshineCanOpenModule('check_collection'))){alert('لم يمنحك المدير صلاحية اعتماد الشيكات.');return}
     const check=financeChecks.find(c=>String(c.id)===String(id));
     if(!check){alert('لم يتم العثور على الشيك. حدّث القائمة وحاول مرة أخرى.');return}
     if(check.status==='collected'){alert('هذا الشيك مسجل بالفعل بأنه تم تحصيله.');return}

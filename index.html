@@ -6135,22 +6135,54 @@ window.adminDeleteCustomerTransaction = async function(rowId) {
     alert('تعذر الاتصال بقاعدة البيانات أو رقم الحركة غير صحيح.');
     return;
   }
-  if (!confirm('هل تريد حذف هذه الحركة من كشف حساب العميل؟\nلن يتم حذف الفواتير أو السندات المرتبطة بهذه الحركة.')) return;
   try {
-    const { data, error } = await window.sb.schema('public').rpc('admin_delete_customer_transaction', {
-      p_id: Number(rowId)
-    });
+    // افحص ارتباط الحركة بفاتورة بيع؛ حذف قيد الفاتورة وحده لا يعيد المخزون.
+    const { data: transaction, error: lookupError } = await window.sb
+      .from('customer_transactions')
+      .select('id,sale_invoice_id,description')
+      .eq('id', Number(rowId))
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!transaction) throw new Error('لم يتم العثور على حركة كشف الحساب.');
+
+    const linkedSaleId = transaction.sale_invoice_id;
+    const isSaleInvoice = linkedSaleId !== null && linkedSaleId !== undefined && String(linkedSaleId).trim() !== '';
+    const confirmText = isSaleInvoice
+      ? 'هذه الحركة مرتبطة بفاتورة بيع. سيتم حذف الفاتورة وتفاصيلها من كشف العميل وإرجاع كمياتها إلى المخزن الأصلي. هل تريد المتابعة؟'
+      : 'هل تريد حذف هذه الحركة من كشف حساب العميل؟ لن يتم حذف أي فاتورة أو سند غير مرتبط بها.';
+    if (!confirm(confirmText)) return;
+
+    let data, error;
+    if (isSaleInvoice) {
+      // استخدم مسار حذف الفاتورة المخصص الذي يعكس المخزون وكشف العميل معًا.
+      ({ data, error } = await window.sb.rpc('admin_delete_sale_invoice', {
+        p_sale_id: Number(linkedSaleId)
+      }));
+    } else {
+      ({ data, error } = await window.sb.schema('public').rpc('admin_delete_customer_transaction', {
+        p_id: Number(rowId)
+      }));
+    }
     if (error) {
       const detail = error.message || String(error);
       if (/schema cache|could not find the function|function .* not found/i.test(detail)) {
-        throw new Error("قاعدة البيانات لا تعرض الدالة عبر واجهة API حتى الآن. تأكد أن ملف البرنامج متصل بنفس مشروع Supabase الذي أنشأت فيه الدالة، ثم نفّذ NOTIFY pgrst, 'reload schema'; في SQL Editor. التفاصيل: " + detail);
+        throw new Error("قاعدة البيانات لا تعرض الدالة المطلوبة عبر واجهة API. تأكد من تشغيل دالة الحذف في نفس مشروع Supabase ثم نفّذ NOTIFY pgrst, 'reload schema'; في SQL Editor. التفاصيل: " + detail);
       }
       throw error;
     }
     if (!data || data.success !== true) throw new Error(data?.message || 'لم تؤكد قاعدة البيانات نجاح الحذف.');
-    alert('تم حذف الحركة بنجاح. سيتم تحديث كشف الحساب.');
+
+    alert(isSaleInvoice
+      ? 'تم حذف فاتورة البيع وإرجاع كمياتها للمخزن وتحديث حساب العميل.'
+      : 'تم حذف الحركة بنجاح. تم تحديث كشف الحساب.');
+
     if (typeof window.loadCustomerStatement === 'function') await window.loadCustomerStatement();
     if (typeof window.loadAggregateCustomerDebts === 'function') await window.loadAggregateCustomerDebts();
+    if (isSaleInvoice) {
+      if (typeof loadItems === 'function') await loadItems();
+      if (typeof loadSalesArchive === 'function') await loadSalesArchive();
+      if (typeof window.refreshFinancePage === 'function') await window.refreshFinancePage();
+    }
   } catch (e) {
     alert('تعذر حذف الحركة: ' + (e?.message || e));
   }

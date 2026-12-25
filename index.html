@@ -1516,7 +1516,7 @@ async function verifyAdminPasswordForItemDelete(){
 async function deleteItem(id){
  if(role!=='admin'){alert('الحذف النهائي متاح للمدير فقط');return;}
  const x=itemsCache.find(v=>String(v.id)===String(id));if(!x)return;
- // افحص الأرصدة مباشرة من قاعدة البيانات، ولا تعتمد على بيانات الشاشة المخزنة مؤقتًا.
+ // اقرأ أرصدة المخازن مباشرة لعرضها على المدير قبل الحذف.
  const [stockResult,warehouseResult]=await Promise.all([
    sb.from('item_warehouse_stock').select('item_id,warehouse_id,quantity').eq('item_id',id),
    sb.from('warehouses').select('id,name')
@@ -1532,15 +1532,19 @@ async function deleteItem(id){
  report+='الأرصدة المسجلة في جدول المخازن:\n'+(lines.length?lines.join('\n'):'لا توجد سجلات رصيد في جدول أرصدة المخازن.');
  report+='\n\nالرصيد الافتتاحي في بطاقة الصنف: '+opening;
  report+='\nالرصيد الحالي في بطاقة الصنف: '+current;
- // لا نحذف بطاقة صنف ما زال لها رصيد فعلي حتى لا تضيع عهدة المخزون.
- if(nonZero.length){alert(report+'\n\nلا يمكن الحذف: ما زالت هناك كمية غير صفرية في '+nonZero.length+' مخزن/مخازن. صفّرها بتسوية موثقة بعد التأكد من الجرد الفعلي.');return;}
- if(Math.abs(opening)>0.000001||Math.abs(current)>0.000001){alert(report+'\n\nأرصدة المخازن صفر، لكن بطاقة الصنف ما زالت تحمل رصيدًا افتتاحيًا أو حاليًا. لم يتم الحذف. راجع تسوية ومزامنة الأرصدة أولًا.');return;}
- if(!confirm(report+'\n\nسيتم حذف بطاقة الصنف نهائيًا، مع الاحتفاظ ببياناته داخل الفواتير والحركات التاريخية. هل تريد المتابعة؟'))return;
+ const hasAnyBalance=nonZero.length>0||Math.abs(opening)>0.000001||Math.abs(current)>0.000001;
+ if(hasAnyBalance){
+   const warning='\n\nتحذير: عند المتابعة سيتم حذف بطاقة الصنف وأرصدة المخازن النشطة والرصيد الافتتاحي والحالي المسجلين له. لن يتم حذف فواتير البيع والشراء أو سجلات الحركات التاريخية؛ ستُحفظ بيانات الصنف داخل item_snapshot. لا تتابع إلا إذا كنت متأكدًا أن الكمية المسجلة غير موجودة فعليًا وأنك تريد إسقاط هذا الرصيد من المخزون.';
+   if(!confirm(report+warning+'\n\nهل تؤكد إسقاط الرصيد وحذف الصنف نهائيًا؟'))return;
+ }else{
+   if(!confirm(report+'\n\nلا توجد أرصدة نشطة مسجلة. هل تريد حذف بطاقة الصنف نهائيًا مع الاحتفاظ بالفواتير والحركات التاريخية؟'))return;
+ }
+ // تأكيد كلمة مرور المدير بعد عرض كل تفاصيل الرصيد المراد إسقاطه.
  if(!await verifyAdminPasswordForItemDelete())return;
  const {data,error}=await sb.rpc('sunshine_delete_item_if_unused',{p_item_id:Number(id)});
  if(error){msg('itemmsg','تعذر حذف الصنف: '+error.message+' — لم يتم تأكيد نجاح العملية.',false);return;}
  if(!data||data.success!==true){msg('itemmsg',(data?.message||'لم تكتمل عملية الحذف.')+' لم يتم تأكيد نجاح العملية.',false);return;}
- msg('itemmsg','تم حذف بطاقة الصنف نهائيًا، مع الاحتفاظ ببياناته في الفواتير والحركات التاريخية.',true);
+ msg('itemmsg','تم حذف بطاقة الصنف وأرصدته النشطة نهائيًا، مع الاحتفاظ ببياناته في الفواتير والحركات التاريخية.',true);
  await loadItems();
 }
 

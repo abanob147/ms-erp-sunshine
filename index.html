@@ -1500,20 +1500,29 @@ function onItemWarehouseChange(){
 }
 function editItem(id){if(role!=='admin'){alert('تعديل الأصناف متاح للمدير فقط');return}const x=itemsCache.find(v=>String(v.id)===String(id));if(!x)return;editingItemId=x.id;$('iname').value=x.name||'';$('isku').value=x.sku||'';$('icode').value=x.item_code||'';const unitSelect=$('iunit');const savedUnit=String(x.unit||'');if(savedUnit&&!Array.from(unitSelect.options).some(o=>o.value===savedUnit)){const legacyOption=document.createElement('option');legacyOption.value=savedUnit;legacyOption.textContent=savedUnit+' (الوحدة الحالية)';unitSelect.appendChild(legacyOption)}unitSelect.value=savedUnit;$('iwarehouse').value=x.warehouse_id||'';$('iwarehouseLabel').textContent='اختر المخزن الذي تريد تعديل رصيده';$('ipurchase').value=Number(x.purchase_price||0);$('isale').value=Number(x.sale_price||0);onItemWarehouseChange();$('itemSaveBtn').textContent='حفظ التعديلات';$('itemCancelBtn').classList.remove('hidden');$('itemmsg').textContent='تعديل الصنف: '+x.name+' — اختر المخزن ثم اكتب الرصيد الجديد';window.scrollTo({top:$('items').getBoundingClientRect().top+window.scrollY-20,behavior:'smooth'});}
 function cancelItemEdit(){editingItemId=null;['iname','isku','icode','iunit','ipurchase','isale','iwarehouse'].forEach(id=>$(id).value='');$('iqty').value=0;$('iwarehouseLabel').textContent='المخزن الذي ستُخزّن به البضاعة';$('itemSaveBtn').textContent='حفظ الصنف';$('itemCancelBtn').classList.add('hidden')}
+async function verifyAdminPasswordForItemDelete(){
+ const password=prompt('لتأكيد الحذف النهائي، أدخل كلمة مرور حساب المدير:');
+ if(password===null)return false;
+ if(!password.trim()){alert('يجب إدخال كلمة مرور المدير.');return false;}
+ const {data:{user},error:userError}=await sb.auth.getUser();
+ if(userError||!user?.email){alert('تعذر التحقق من حساب المدير الحالي. سجّل الدخول مرة أخرى.');return false;}
+ const {data:roleData,error:roleError}=await sb.rpc('current_user_role');
+ if(roleError||roleData!=='admin'){alert('تعذر تأكيد صلاحية المدير. لم يتم الحذف.');return false;}
+ // إعادة مصادقة حقيقية عبر Supabase Auth؛ لا تُخزّن كلمة المرور داخل التطبيق.
+ const {error}=await sb.auth.signInWithPassword({email:user.email,password});
+ if(error){alert('كلمة مرور المدير غير صحيحة. لم يتم حذف الصنف.');return false;}
+ return true;
+}
 async function deleteItem(id){
- if(role!=='admin'){alert('الحذف النهائي متاح للمدير فقط');return}
+ if(role!=='admin'){alert('الحذف النهائي متاح للمدير فقط');return;}
  const x=itemsCache.find(v=>String(v.id)===String(id));if(!x)return;
- // اقرأ الأرصدة مباشرة من قاعدة البيانات، لا تعتمد على بيانات الشاشة المخزنة مؤقتًا.
+ // افحص الأرصدة مباشرة من قاعدة البيانات، ولا تعتمد على بيانات الشاشة المخزنة مؤقتًا.
  const [stockResult,warehouseResult]=await Promise.all([
    sb.from('item_warehouse_stock').select('item_id,warehouse_id,quantity').eq('item_id',id),
    sb.from('warehouses').select('id,name')
  ]);
- if(stockResult.error){
-   msg('itemmsg','تعذر فحص أرصدة الصنف قبل الحذف: '+stockResult.error.message,false);return;
- }
- if(warehouseResult.error){
-   msg('itemmsg','تعذر قراءة أسماء المخازن: '+warehouseResult.error.message,false);return;
- }
+ if(stockResult.error){msg('itemmsg','تعذر فحص أرصدة الصنف قبل الحذف: '+stockResult.error.message,false);return;}
+ if(warehouseResult.error){msg('itemmsg','تعذر قراءة أسماء المخازن: '+warehouseResult.error.message,false);return;}
  const warehouseNames=new Map((warehouseResult.data||[]).map(w=>[String(w.id),w.name||('مخزن '+w.id)]));
  const balances=stockResult.data||[];
  const nonZero=balances.filter(b=>Math.abs(Number(b.quantity||0))>0.000001);
@@ -1523,24 +1532,18 @@ async function deleteItem(id){
  report+='الأرصدة المسجلة في جدول المخازن:\n'+(lines.length?lines.join('\n'):'لا توجد سجلات رصيد في جدول أرصدة المخازن.');
  report+='\n\nالرصيد الافتتاحي في بطاقة الصنف: '+opening;
  report+='\nالرصيد الحالي في بطاقة الصنف: '+current;
- if(nonZero.length){
-   alert(report+'\n\nلا يمكن الحذف: ما زالت هناك كمية غير صفرية في '+nonZero.length+' مخزن/مخازن. صفّرها بتسوية موثقة بعد التأكد من الجرد الفعلي.');
-   return;
- }
- if(Math.abs(opening)>0.000001||Math.abs(current)>0.000001){
-   alert(report+'\n\nأرصدة المخازن صفر، لكن بطاقة الصنف ما زالت تحمل رصيدًا افتتاحيًا أو حاليًا. لم يتم الحذف. يلزم فحص مزامنة أرصدة بطاقة الصنف مع أرصدة المخازن.');
-   return;
- }
- if(!confirm(report+'\n\nكل الأرصدة الظاهرة صفر. هل تريد طلب الحذف النهائي؟ قد ترفض قاعدة البيانات الحذف إذا وُجدت فواتير أو حركات مرتبطة.'))return;
+ // لا نحذف بطاقة صنف ما زال لها رصيد فعلي حتى لا تضيع عهدة المخزون.
+ if(nonZero.length){alert(report+'\n\nلا يمكن الحذف: ما زالت هناك كمية غير صفرية في '+nonZero.length+' مخزن/مخازن. صفّرها بتسوية موثقة بعد التأكد من الجرد الفعلي.');return;}
+ if(Math.abs(opening)>0.000001||Math.abs(current)>0.000001){alert(report+'\n\nأرصدة المخازن صفر، لكن بطاقة الصنف ما زالت تحمل رصيدًا افتتاحيًا أو حاليًا. لم يتم الحذف. راجع تسوية ومزامنة الأرصدة أولًا.');return;}
+ if(!confirm(report+'\n\nسيتم حذف بطاقة الصنف نهائيًا، مع الاحتفاظ ببياناته داخل الفواتير والحركات التاريخية. هل تريد المتابعة؟'))return;
+ if(!await verifyAdminPasswordForItemDelete())return;
  const {data,error}=await sb.rpc('sunshine_delete_item_if_unused',{p_item_id:Number(id)});
- if(error){
-   msg('itemmsg','رفضت قاعدة البيانات الحذف بعد فحص الأرصدة الصفرية. السبب: '+error.message+' — لم يتم حذف أي بيانات.',false);return;
- }
- if(!data||data.success!==true){
-   msg('itemmsg',(data?.message||'رفضت قاعدة البيانات الحذف رغم أن الأرصدة الظاهرة صفر.')+' لم يتم حذف أي بيانات.',false);return;
- }
- msg('itemmsg','تم حذف الصنف نهائيًا بعد التأكد من أن أرصدته صفر ولا توجد ارتباطات تمنع الحذف.',true);await loadItems();
+ if(error){msg('itemmsg','تعذر حذف الصنف: '+error.message+' — لم يتم تأكيد نجاح العملية.',false);return;}
+ if(!data||data.success!==true){msg('itemmsg',(data?.message||'لم تكتمل عملية الحذف.')+' لم يتم تأكيد نجاح العملية.',false);return;}
+ msg('itemmsg','تم حذف بطاقة الصنف نهائيًا، مع الاحتفاظ ببياناته في الفواتير والحركات التاريخية.',true);
+ await loadItems();
 }
+
 async function setItemArchive(id,archive){
  if(role!=='admin'){alert('أرشفة الأصناف متاحة للمدير فقط');return}
  const x=itemsCache.find(v=>String(v.id)===String(id));if(!x)return;
@@ -1639,7 +1642,7 @@ function renderItemsTable(){
    const qty=view==='all'?warehouseBalancesCache.filter(b=>String(b.item_id)===String(x.id)).reduce((sum,b)=>sum+Number(b.quantity||0),0):Number(warehouseBalancesCache.find(b=>String(b.item_id)===String(x.id)&&String(b.warehouse_id)===String(view))?.quantity||0);
    const location=view==='all'?'إجمالي جميع المخازن':warehouseName(view);
    const archived=!!x.is_archived;
-   return `<tr style="${archived?'opacity:.72;background:#f3f4f6':''}"><td>${esc(x.sku||'')}</td><td>${esc(x.item_code||'')}</td><td>${esc(x.name)} ${archived?'<span class="pending-price">مؤرشف</span>':''} ${pending?'<span class="pending-price">ينتظر التسعير</span>':''}</td><td>${esc(location||'غير محدد')}</td><td>${esc(x.unit||'')}</td>${role==='admin'?`<td>${Number(x.purchase_price||0).toLocaleString('ar-EG')}</td>`:''}<td>${priced?Number(x.sale_price||0).toLocaleString('ar-EG'):'—'}</td><td>${qty.toLocaleString('ar-EG')}</td>${role==='admin'?`<td><button type="button" class="secondary" onclick="editItem('${String(x.id)}')">تعديل / تسعير</button> <button type="button" class="secondary" onclick="adjustItemStock('${String(x.id)}')">تسوية الكمية</button> ${archived?`<button type="button" class="secondary" onclick="setItemArchive('${String(x.id)}',false)">استعادة</button>`:`<button type="button" class="secondary" onclick="setItemArchive('${String(x.id)}',true)">أرشفة</button>`} <button type="button" style="background:#a11" onclick="deleteItem('${String(x.id)}')">حذف نهائي</button></td>`:''}</tr>`;
+   return `<tr style="${archived?'opacity:.72;background:#f3f4f6':''}"><td>${esc(x.sku||'')}</td><td>${esc(x.item_code||'')}</td><td>${esc(x.name)} ${archived?'<span class="pending-price">مؤرشف</span>':''} ${pending?'<span class="pending-price">ينتظر التسعير</span>':''}</td><td>${esc(location||'غير محدد')}</td><td>${esc(x.unit||'')}</td>${role==='admin'?`<td>${Number(x.purchase_price||0).toLocaleString('ar-EG')}</td>`:''}<td>${priced?Number(x.sale_price||0).toLocaleString('ar-EG'):'—'}</td><td>${qty.toLocaleString('ar-EG')}</td>${role==='admin'?`<td><button type="button" class="secondary" onclick="editItem('${String(x.id)}')">تعديل / تسعير</button> <button type="button" class="secondary" onclick="adjustItemStock('${String(x.id)}')">تسوية الكمية</button> <button type="button" style="background:#a11" onclick="deleteItem('${String(x.id)}')">حذف نهائي</button></td>`:''}</tr>`;
  }).join('');
 }
 async function printInventorySummary(){
@@ -2536,7 +2539,7 @@ window.printRepThermalInvoice=async function(id){
       throw new Error('لا يمكن طباعة فاتورة لا تخص حساب المندوب الحالي.');
     }
     const {data:details,error:de}=await sb.from('sale_items')
-      .select('item_id,quantity,unit_price,total').eq('sale_id',id);
+      .select('item_id,item_snapshot,quantity,unit_price,total').eq('sale_id',id);
     if(de)throw de;
     let customer=customersCache.find(c=>String(c.id)===String(sale.customer_id))||{};
     if(sale.customer_id!==null&&sale.customer_id!==undefined){
@@ -2550,7 +2553,7 @@ window.printRepThermalInvoice=async function(id){
     const names=new Map((itemsCache||[]).map(x=>[String(x.id),x.name]));
     const currency=sale.currency==='USD'?'دولار':'جنيه';
     const rows=(details||[]).map(d=>`<tr>
-      <td class="item">${safe(names.get(String(d.item_id))||('صنف '+d.item_id))}</td>
+      <td class="item">${safe(names.get(String(d.item_id))||d.item_snapshot?.name||('صنف '+d.item_id))}</td>
       <td>${safe(d.quantity)}</td><td>${money(d.unit_price)}</td><td>${money(d.total)}</td>
     </tr>`).join('');
     w.document.open();
@@ -2635,7 +2638,7 @@ window.printArchivedSale=async function(id){
  try{const saved=await openSavedInvoiceSnapshot(id,true);if(saved)return;}catch(e){alert('تعذر فتح نسخة الفاتورة الأصلية: '+(e.message||e));return}
  const {data:sale,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency').eq('id',id).single();
  if(error){alert('تعذر تحميل الفاتورة: '+error.message);return}
- const {data:details,error:de}=await sb.from('sale_items').select('item_id,quantity,unit_price,total').eq('sale_id',id);
+ const {data:details,error:de}=await sb.from('sale_items').select('item_id,item_snapshot,quantity,unit_price,total').eq('sale_id',id);
  if(de){alert('تعذر تحميل الأصناف: '+de.message);return}
  let customer=customersCache.find(c=>String(c.id)===String(sale.customer_id));
  if(sale.customer_id!==null&&sale.customer_id!==undefined){
@@ -2649,14 +2652,14 @@ window.printArchivedSale=async function(id){
    ' | الهاتف: '+(customer?.phone||'غير مسجل')+
    ' | العنوان: '+(customer?.address||'غير مسجل')+
    ' | التاريخ: '+sale.invoice_date;
- invoicePrintWindow('فاتورة مبيعات رقم '+sale.invoice_number,customerInfo,(details||[]).map(x=>({name:names.get(String(x.item_id))||('صنف '+x.item_id),qty:x.quantity,price:Number(x.unit_price||0).toFixed(2),total:Number(x.total||0).toFixed(2)})),['الإجمالي: '+Number(sale.total_amount||0).toFixed(2)+' جنيه','المدفوع: '+Number(sale.paid_amount||0).toFixed(2)+' جنيه','المتبقي: '+Number(sale.remaining_amount||0).toFixed(2)+' جنيه'],companyContact);
+ invoicePrintWindow('فاتورة مبيعات رقم '+sale.invoice_number,customerInfo,(details||[]).map(x=>({name:names.get(String(x.item_id))||x.item_snapshot?.name||('صنف '+x.item_id),qty:x.quantity,price:Number(x.unit_price||0).toFixed(2),total:Number(x.total||0).toFixed(2)})),['الإجمالي: '+Number(sale.total_amount||0).toFixed(2)+' جنيه','المدفوع: '+Number(sale.paid_amount||0).toFixed(2)+' جنيه','المتبقي: '+Number(sale.remaining_amount||0).toFixed(2)+' جنيه'],companyContact);
 };
 async function createArchivedSalePdf(id){
  const saved=await openSavedInvoiceSnapshot(id,false);if(saved)return saved;
  if(typeof html2pdf==='undefined')throw new Error('تعذر تحميل أداة PDF. تأكد من اتصال الإنترنت.');
  const {data:sale,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency').eq('id',id).single();
  if(error)throw error;
- const {data:details,error:de}=await sb.from('sale_items').select('item_id,quantity,unit_price,total').eq('sale_id',id);
+ const {data:details,error:de}=await sb.from('sale_items').select('item_id,item_snapshot,quantity,unit_price,total').eq('sale_id',id);
  if(de)throw de;
  let customer=customersCache.find(c=>String(c.id)===String(sale.customer_id))||{};
  if(sale.customer_id!==null&&sale.customer_id!==undefined){const {data:c}=await sb.from('customers').select('name,phone,address').eq('id',sale.customer_id).maybeSingle();if(c)customer={...customer,...c};}
@@ -2666,7 +2669,7 @@ async function createArchivedSalePdf(id){
  const currency=sale.currency==='USD'?'دولار أمريكي':'جنيه مصري';
  const root=document.createElement('div');
  root.dir='rtl';root.style.cssText='width:190mm;padding:8mm;background:#fff;color:#111;font-family:Arial,Tahoma,sans-serif;box-sizing:border-box';
- root.innerHTML=`<div style="text-align:center;border-bottom:3px solid #d41470;padding:12px 0"><h2 style="color:#a90d58;margin:0 0 8px">صن شاين للاستيراد والتصدير</h2><div>${escPdf(company?.phone?'هاتف الشركة: '+company.phone:'')} ${escPdf(company?.whatsapp_phone?' | واتساب: '+company.whatsapp_phone:'')} ${escPdf(company?.address?' | '+company.address:'')}</div></div><h2 style="text-align:center">فاتورة مبيعات رقم ${escPdf(sale.invoice_number)}</h2><p>العميل: ${escPdf(customer.name||'غير محدد')} | الهاتف: ${escPdf(customer.phone||'غير مسجل')} | العنوان: ${escPdf(customer.address||'غير مسجل')}</p><p>التاريخ: ${escPdf(sale.invoice_date)}</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="border:1px solid #777;padding:7px">الصنف</th><th style="border:1px solid #777;padding:7px">الكمية</th><th style="border:1px solid #777;padding:7px">سعر الوحدة</th><th style="border:1px solid #777;padding:7px">الإجمالي</th></tr></thead><tbody>${(details||[]).map(d=>`<tr><td style="border:1px solid #777;padding:7px">${escPdf(names.get(String(d.item_id))||('صنف '+d.item_id))}</td><td style="border:1px solid #777;padding:7px">${escPdf(d.quantity)}</td><td style="border:1px solid #777;padding:7px">${Number(d.unit_price||0).toFixed(2)}</td><td style="border:1px solid #777;padding:7px">${Number(d.total||0).toFixed(2)}</td></tr>`).join('')}</tbody></table><div style="margin-top:18px;line-height:2;font-weight:bold">الإجمالي: ${Number(sale.total_amount||0).toFixed(2)} ${currency}<br>المدفوع: ${Number(sale.paid_amount||0).toFixed(2)} ${currency}<br>المتبقي: ${Number(sale.remaining_amount||0).toFixed(2)} ${currency}</div><p style="margin-top:28px">شكراً لتعاملكم معنا.</p>`;
+ root.innerHTML=`<div style="text-align:center;border-bottom:3px solid #d41470;padding:12px 0"><h2 style="color:#a90d58;margin:0 0 8px">صن شاين للاستيراد والتصدير</h2><div>${escPdf(company?.phone?'هاتف الشركة: '+company.phone:'')} ${escPdf(company?.whatsapp_phone?' | واتساب: '+company.whatsapp_phone:'')} ${escPdf(company?.address?' | '+company.address:'')}</div></div><h2 style="text-align:center">فاتورة مبيعات رقم ${escPdf(sale.invoice_number)}</h2><p>العميل: ${escPdf(customer.name||'غير محدد')} | الهاتف: ${escPdf(customer.phone||'غير مسجل')} | العنوان: ${escPdf(customer.address||'غير مسجل')}</p><p>التاريخ: ${escPdf(sale.invoice_date)}</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="border:1px solid #777;padding:7px">الصنف</th><th style="border:1px solid #777;padding:7px">الكمية</th><th style="border:1px solid #777;padding:7px">سعر الوحدة</th><th style="border:1px solid #777;padding:7px">الإجمالي</th></tr></thead><tbody>${(details||[]).map(d=>`<tr><td style="border:1px solid #777;padding:7px">${escPdf(names.get(String(d.item_id))||d.item_snapshot?.name||('صنف '+d.item_id))}</td><td style="border:1px solid #777;padding:7px">${escPdf(d.quantity)}</td><td style="border:1px solid #777;padding:7px">${Number(d.unit_price||0).toFixed(2)}</td><td style="border:1px solid #777;padding:7px">${Number(d.total||0).toFixed(2)}</td></tr>`).join('')}</tbody></table><div style="margin-top:18px;line-height:2;font-weight:bold">الإجمالي: ${Number(sale.total_amount||0).toFixed(2)} ${currency}<br>المدفوع: ${Number(sale.paid_amount||0).toFixed(2)} ${currency}<br>المتبقي: ${Number(sale.remaining_amount||0).toFixed(2)} ${currency}</div><p style="margin-top:28px">شكراً لتعاملكم معنا.</p>`;
  const holder=document.createElement('div');holder.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1';holder.appendChild(root);document.body.appendChild(holder);
  try{const base='Sunshine_'+String(sale.invoice_number||id).replace(/[^a-zA-Z0-9_-]/g,'_');const canvas=await html2canvas(root,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:root.scrollWidth});const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('فشل إنشاء صورة الفاتورة')),'image/png'));const filename=base+'.pdf';const blob=await html2pdf().set({margin:8,filename,image:{type:'jpeg',quality:.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#fff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(root).outputPdf('blob');return {blob,filename,imageBlob,imageFilename:base+'.png',sale,customer};}finally{holder.remove()}
 }
@@ -2719,7 +2722,7 @@ async function editSaleInvoice(id){
   if(!confirm('سيتم فتح الفاتورة للتعديل. عند الحفظ سيعيد النظام حساب المخزون وكشف حساب العميل. هل تريد المتابعة؟'))return;
   const {data:sale,error}=await sb.from('sales').select('id,invoice_number,customer_id,invoice_date,total_amount,paid_amount,remaining_amount,currency').eq('id',id).single();
   if(error){msg('salesmsg','تعذر تحميل الفاتورة للتعديل: '+error.message,false);return}
-  const {data:details,error:detailError}=await sb.from('sale_items').select('item_id,quantity,unit_price').eq('sale_id',id).order('id');
+  const {data:details,error:detailError}=await sb.from('sale_items').select('item_id,item_snapshot,quantity,unit_price').eq('sale_id',id).order('id');
   if(detailError){msg('salesmsg','تعذر تحميل أصناف الفاتورة: '+detailError.message,false);return}
   await loadItems();await loadCustomers();
   editingSaleId=Number(id);
@@ -3260,7 +3263,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
         }
       }
       // جلب تفاصيل كل فاتورة ثم أسماء الأصناف لعرض جميع ما اشتراه العميل في خانة البيان.
-      const dr=await sb.from('sale_items').select('sale_id,item_id,quantity,unit_price').in('sale_id',saleIds);
+      const dr=await sb.from('sale_items').select('sale_id,item_id,item_snapshot,quantity,unit_price').in('sale_id',saleIds);
       if(!dr.error&&dr.data?.length){
         const itemIds=[...new Set(dr.data.map(d=>d.item_id).filter(v=>v!==null&&v!==undefined).map(String))];
         let itemNames=new Map();
@@ -3271,7 +3274,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
         for(const d of dr.data){
           const key=String(d.sale_id);
           if(!invoiceItems.has(key))invoiceItems.set(key,[]);
-          invoiceItems.get(key).push({name:itemNames.get(String(d.item_id))||'صنف غير معروف',quantity:Number(d.quantity||0),price:Number(d.unit_price||0)});
+          invoiceItems.get(key).push({name:itemNames.get(String(d.item_id))||d.item_snapshot?.name||'صنف غير معروف',quantity:Number(d.quantity||0),price:Number(d.unit_price||0)});
         }
       }
     }
@@ -3845,7 +3848,7 @@ $('invDate').value=new Date().toISOString().slice(0,10);if(!sunshineTryOpenPubli
  if(le){alert('تعذر تحميل أصناف الفاتورة: '+le.message);return}
  const sup=pSuppliers.find(x=>String(x.id)===String(inv.supplier_id));
  const names=new Map(pItems.map(x=>[String(x.id),x.name]));
- invoicePrintWindow('فاتورة مشتريات رقم '+inv.invoice_number,'المورد: '+(sup?.name||'غير محدد')+' | التاريخ: '+inv.purchase_date,(lines||[]).map(x=>({name:names.get(String(x.item_id))||('صنف '+x.item_id),qty:x.quantity,price:Number(x.unit_price||0).toFixed(2),total:Number(x.line_total||0).toFixed(2)})),['الإجمالي: '+Number(inv.total_amount||0).toFixed(2)+' '+(inv.currency==='USD'?'دولار':'جنيه'),'المدفوع: '+Number(inv.paid_amount||0).toFixed(2)+' '+(inv.currency==='USD'?'دولار':'جنيه'),'المتبقي: '+Number(inv.remaining_amount||0).toFixed(2)+' '+(inv.currency==='USD'?'دولار':'جنيه')]);
+ invoicePrintWindow('فاتورة مشتريات رقم '+inv.invoice_number,'المورد: '+(sup?.name||'غير محدد')+' | التاريخ: '+inv.purchase_date,(lines||[]).map(x=>({name:names.get(String(x.item_id))||x.item_snapshot?.name||('صنف '+x.item_id),qty:x.quantity,price:Number(x.unit_price||0).toFixed(2),total:Number(x.line_total||0).toFixed(2)})),['الإجمالي: '+Number(inv.total_amount||0).toFixed(2)+' '+(inv.currency==='USD'?'دولار':'جنيه'),'المدفوع: '+Number(inv.paid_amount||0).toFixed(2)+' '+(inv.currency==='USD'?'دولار':'جنيه'),'المتبقي: '+Number(inv.remaining_amount||0).toFixed(2)+' '+(inv.currency==='USD'?'دولار':'جنيه')]);
 };
 window.purchaseWhatsAppInvoice=async function(id){
  const {data:inv,error}=await sb.from('purchases').select('id,invoice_number,purchase_date,supplier_id,total_amount,paid_amount,remaining_amount,currency').eq('id',id).single();
@@ -4808,7 +4811,7 @@ async function repReturnLoadLines(){
  if(!saleId){sel.innerHTML='<option value="">اختر الفاتورة أولاً</option>';return;}
  sel.innerHTML='<option value="">جارٍ تحميل الأصناف...</option>';
  // تحميل بنود الفاتورة دون embed لعلاقة items لتجنب تعدد علاقات FK في Supabase.
- const {data,error}=await sb.from('sale_items').select('id,item_id,quantity,unit_price').eq('sale_id',saleId);
+ const {data,error}=await sb.from('sale_items').select('id,item_id,item_snapshot,quantity,unit_price').eq('sale_id',saleId);
  if(error){sel.innerHTML='<option value="">تعذر تحميل الأصناف</option>';msg('repReturnMsg',error.message,false);return;}
  const lines=data||[];
  const itemIds=[...new Set(lines.map(x=>x.item_id).filter(x=>x!==null&&x!==undefined))];
@@ -4818,7 +4821,7 @@ async function repReturnLoadLines(){
    if(itemError){sel.innerHTML='<option value="">تعذر تحميل أسماء الأصناف</option>';msg('repReturnMsg','تعذر تحميل أسماء الأصناف: '+itemError.message,false);return;}
    itemNameMap=new Map((itemRows||[]).map(x=>[String(x.id),x.name]));
  }
- sel.innerHTML='<option value="">اختر الصنف</option>'+lines.map(x=>`<option value="${x.id}" data-item="${x.item_id}">${esc(itemNameMap.get(String(x.item_id))||('صنف #'+x.item_id))} — المباع ${Number(x.quantity||0)}</option>`).join('');
+ sel.innerHTML='<option value="">اختر الصنف</option>'+lines.map(x=>`<option value="${x.id}" data-item="${x.item_id}">${esc(itemNameMap.get(String(x.item_id))||x.item_snapshot?.name||('صنف محذوف'))} — المباع ${Number(x.quantity||0)}</option>`).join('');
 }
 async function repReturnLoadTargetWarehouses(){
  const sel=$('repReturnTarget');if(!sel||!currentSalesRep)return;
@@ -4981,7 +4984,7 @@ async function returnLoadLines(){
  if(!saleId){sel.innerHTML='<option value="">اختر الفاتورة أولاً</option>';return;}
  sel.innerHTML='<option value="">جارٍ تحميل الأصناف...</option>';
  // فصل قراءة بنود الفاتورة عن أسماء الأصناف لإزالة خطأ تعدد العلاقات بين sale_items و items.
- const {data,error}=await sb.from('sale_items').select('id,item_id,quantity,unit_price').eq('sale_id',saleId);
+ const {data,error}=await sb.from('sale_items').select('id,item_id,item_snapshot,quantity,unit_price').eq('sale_id',saleId);
  if(error){sel.innerHTML='<option value="">تعذر تحميل أصناف الفاتورة</option>';$('returnMsg').textContent=error.message;return;}
  const lines=data||[];
  const itemIds=[...new Set(lines.map(x=>x.item_id).filter(x=>x!==null&&x!==undefined))];
@@ -4991,7 +4994,7 @@ async function returnLoadLines(){
    if(itemError){sel.innerHTML='<option value="">تعذر تحميل أسماء الأصناف</option>';$('returnMsg').textContent='تعذر تحميل أسماء الأصناف: '+itemError.message;return;}
    itemNameMap=new Map((itemRows||[]).map(x=>[String(x.id),x.name]));
  }
- sel.innerHTML='<option value="">اختر الصنف</option>'+lines.map(x=>`<option value="${x.id}" data-qty="${x.quantity}" data-price="${x.unit_price}" data-item="${x.item_id}">${esc(itemNameMap.get(String(x.item_id))||('صنف #'+x.item_id))} — المباع: ${Number(x.quantity||0)}</option>`).join('');
+ sel.innerHTML='<option value="">اختر الصنف</option>'+lines.map(x=>`<option value="${x.id}" data-qty="${x.quantity}" data-price="${x.unit_price}" data-item="${x.item_id}">${esc(itemNameMap.get(String(x.item_id))||x.item_snapshot?.name||('صنف محذوف'))} — المباع: ${Number(x.quantity||0)}</option>`).join('');
 }
 async function returnSubmitRequest(){
  const sale_id=$('returnSaleSelect').value,line_id=$('returnLineSelect').value,quantity=Number($('returnQty').value),reason=$('returnReason').value.trim();

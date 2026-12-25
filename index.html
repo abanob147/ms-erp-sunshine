@@ -1503,11 +1503,43 @@ function cancelItemEdit(){editingItemId=null;['iname','isku','icode','iunit','ip
 async function deleteItem(id){
  if(role!=='admin'){alert('الحذف النهائي متاح للمدير فقط');return}
  const x=itemsCache.find(v=>String(v.id)===String(id));if(!x)return;
- if(!confirm('حذف نهائي للصنف «'+x.name+'»؟ لن تسمح قاعدة البيانات بالحذف إذا وُجد رصيد أو فاتورة أو حركة مرتبطة.'))return;
+ // اقرأ الأرصدة مباشرة من قاعدة البيانات، لا تعتمد على بيانات الشاشة المخزنة مؤقتًا.
+ const [stockResult,warehouseResult]=await Promise.all([
+   sb.from('item_warehouse_stock').select('item_id,warehouse_id,quantity').eq('item_id',id),
+   sb.from('warehouses').select('id,name')
+ ]);
+ if(stockResult.error){
+   msg('itemmsg','تعذر فحص أرصدة الصنف قبل الحذف: '+stockResult.error.message,false);return;
+ }
+ if(warehouseResult.error){
+   msg('itemmsg','تعذر قراءة أسماء المخازن: '+warehouseResult.error.message,false);return;
+ }
+ const warehouseNames=new Map((warehouseResult.data||[]).map(w=>[String(w.id),w.name||('مخزن '+w.id)]));
+ const balances=stockResult.data||[];
+ const nonZero=balances.filter(b=>Math.abs(Number(b.quantity||0))>0.000001);
+ const lines=balances.map(b=>'• '+(warehouseNames.get(String(b.warehouse_id))||('مخزن رقم '+b.warehouse_id))+': '+Number(b.quantity||0));
+ const opening=Number(x.opening_quantity||0),current=Number(x.current_quantity||0);
+ let report='فحص أرصدة الصنف: '+x.name+'\n\n';
+ report+='الأرصدة المسجلة في جدول المخازن:\n'+(lines.length?lines.join('\n'):'لا توجد سجلات رصيد في جدول أرصدة المخازن.');
+ report+='\n\nالرصيد الافتتاحي في بطاقة الصنف: '+opening;
+ report+='\nالرصيد الحالي في بطاقة الصنف: '+current;
+ if(nonZero.length){
+   alert(report+'\n\nلا يمكن الحذف: ما زالت هناك كمية غير صفرية في '+nonZero.length+' مخزن/مخازن. صفّرها بتسوية موثقة بعد التأكد من الجرد الفعلي.');
+   return;
+ }
+ if(Math.abs(opening)>0.000001||Math.abs(current)>0.000001){
+   alert(report+'\n\nأرصدة المخازن صفر، لكن بطاقة الصنف ما زالت تحمل رصيدًا افتتاحيًا أو حاليًا. لم يتم الحذف. يلزم فحص مزامنة أرصدة بطاقة الصنف مع أرصدة المخازن.');
+   return;
+ }
+ if(!confirm(report+'\n\nكل الأرصدة الظاهرة صفر. هل تريد طلب الحذف النهائي؟ قد ترفض قاعدة البيانات الحذف إذا وُجدت فواتير أو حركات مرتبطة.'))return;
  const {data,error}=await sb.rpc('sunshine_delete_item_if_unused',{p_item_id:Number(id)});
- if(error){msg('itemmsg','تعذر الحذف النهائي: '+error.message,false);return}
- if(!data||data.success!==true){msg('itemmsg',data?.message||'لم يتم حذف الصنف',false);return}
- msg('itemmsg','تم حذف الصنف نهائيًا لأنه لا توجد أرصدة أو ارتباطات تاريخية.',true);await loadItems();
+ if(error){
+   msg('itemmsg','رفضت قاعدة البيانات الحذف بعد فحص الأرصدة الصفرية. السبب: '+error.message+' — لم يتم حذف أي بيانات.',false);return;
+ }
+ if(!data||data.success!==true){
+   msg('itemmsg',(data?.message||'رفضت قاعدة البيانات الحذف رغم أن الأرصدة الظاهرة صفر.')+' لم يتم حذف أي بيانات.',false);return;
+ }
+ msg('itemmsg','تم حذف الصنف نهائيًا بعد التأكد من أن أرصدته صفر ولا توجد ارتباطات تمنع الحذف.',true);await loadItems();
 }
 async function setItemArchive(id,archive){
  if(role!=='admin'){alert('أرشفة الأصناف متاحة للمدير فقط');return}

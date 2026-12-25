@@ -6471,3 +6471,78 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
   window.addEventListener('sunshine:authenticated',watch);
 })();
 </script>
+
+<script>
+/* Supplier current-account workspace: currency-separated running balances and general payments. */
+(function(){
+ const $=id=>document.getElementById(id);
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let rows=[], activeCurrency='EGP';
+ const fmt=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const unit=c=>c==='USD'?'USD':'ج.م';
+ window.sunshineSupplierPage=async function(){
+   if(!window.sb){alert('اتصال قاعدة البيانات غير متاح');return}
+   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',(b.textContent||'').includes('الموردون')));
+   ['dashboard','items','shipments','sales','customers'].forEach(x=>$(x)?.classList.add('hidden'));
+   $('pageTitle').textContent='الموردون';
+   $('placeholder').classList.remove('hidden');$('placeholder').classList.add('finance-page');
+   $('placeholder').innerHTML=`<h3>الموردون والحساب الجاري</h3>
+   <div class="finance-section"><h4>إضافة مورد جديد</h4><div class="finance-form">
+   <div><label>اسم المورد *</label><input id="supplierName" placeholder="اسم المورد"></div>
+   <div><label>رقم الهاتف</label><input id="supplierPhone" placeholder="رقم الهاتف"></div>
+   <div><label>العنوان</label><input id="supplierAddress" placeholder="عنوان المورد"></div></div>
+   <div class="finance-actions"><button type="button" onclick="sunshineSaveSupplier()">حفظ المورد</button><button class="secondary" type="button" onclick="sunshineLoadSupplierList()">تحديث القائمة</button></div><p id="supplierMsg" class="msg"></p></div>
+   <div class="finance-section"><h4>قائمة الموردين</h4><div class="finance-table"><table><thead><tr><th>المورد</th><th>الهاتف</th><th>العنوان</th></tr></thead><tbody id="supplierRows"></tbody></table></div></div>
+   <div class="finance-section"><h4>الحساب الجاري للمورد</h4><div class="grid">
+   <div><label>المورد</label><select id="supplierAccountSelect" onchange="sunshineLoadSupplierStatement()"><option value="">اختر المورد</option></select></div>
+   <div><label>عرض كشف الحساب</label><select id="supplierAccountCurrency" onchange="sunshineLoadSupplierStatement()"><option value="EGP">جنيه مصري</option><option value="USD">دولار أمريكي</option></select></div></div>
+   <div class="finance-stats"><div class="finance-stat"><b>رصيد الجنيه</b><strong id="supplierBalanceEGP">—</strong></div><div class="finance-stat"><b>رصيد الدولار</b><strong id="supplierBalanceUSD">—</strong></div></div>
+   <h4>تسجيل سداد عام للمورد</h4><p class="finance-note">تُخصم الدفعة من إجمالي حساب المورد بالعملة المختارة، دون ربطها بفاتورة محددة أو تحويل بين العملات.</p>
+   <div class="grid"><div><label>عملة السداد</label><select id="supplierPayCurrency"><option value="EGP">جنيه مصري</option><option value="USD">دولار أمريكي</option></select></div><div><label>المبلغ</label><input id="supplierPayAmount" type="number" min="0.01" step="0.01"></div><div><label>التاريخ</label><input id="supplierPayDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div><label>البيان</label><input id="supplierPayDescription" placeholder="سند صرف للمورد"></div></div>
+   <button type="button" onclick="sunshinePaySupplier()">تسجيل دفعة للمورد</button> <button type="button" class="secondary" onclick="sunshinePrintSupplierStatement()">طباعة كشف الحساب</button><p id="supplierAccountMsg" class="msg"></p>
+   <div class="finance-table"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>العملة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="supplierStatementRows"><tr><td colspan="6">اختر المورد.</td></tr></tbody></table></div></div>`;
+   await sunshineLoadSupplierList();
+ };
+ window.sunshineLoadSupplierList=async function(){
+   const {data,error}=await sb.from('suppliers').select('id,name,phone,address').order('name');
+   if(error){$('supplierRows').innerHTML='<tr><td colspan="3">'+esc(error.message)+'</td></tr>';return}
+   rows=data||[]; $('supplierRows').innerHTML=rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.phone||'')}</td><td>${esc(x.address||'')}</td></tr>`).join('')||'<tr><td colspan="3">لا يوجد موردون.</td></tr>';
+   $('supplierAccountSelect').innerHTML='<option value="">اختر المورد</option>'+rows.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ };
+ window.sunshineSaveSupplier=async function(){
+   const name=$('supplierName').value.trim();if(!name){$('supplierMsg').textContent='اسم المورد مطلوب.';return}
+   const {error}=await sb.from('suppliers').insert({name,phone:$('supplierPhone').value.trim()||null,address:$('supplierAddress').value.trim()||null});
+   $('supplierMsg').textContent=error?'تعذر الحفظ: '+error.message:'تم حفظ المورد.';
+   if(!error){['supplierName','supplierPhone','supplierAddress'].forEach(id=>$(id).value='');await sunshineLoadSupplierList()}
+ };
+ window.sunshineLoadSupplierStatement=async function(){
+   const id=Number($('supplierAccountSelect')?.value);if(!id)return;
+   const cur=$('supplierAccountCurrency').value;
+   const {data,error}=await sb.from('supplier_ledger').select('id,entry_date,entry_type,debit,credit,description,currency').eq('supplier_id',id).order('entry_date').order('id');
+   if(error){$('supplierAccountMsg').textContent='تعذر تحميل الكشف: '+error.message;return}
+   const all=data||[];let balances={EGP:0,USD:0};
+   all.forEach(x=>{const c=x.currency==='USD'?'USD':'EGP';balances[c]+=Number(x.debit||0)-Number(x.credit||0)});
+   $('supplierBalanceEGP').textContent=fmt(balances.EGP)+' ج.م';$('supplierBalanceUSD').textContent=fmt(balances.USD)+' USD';
+   let bal=0;const filtered=all.filter(x=>(x.currency==='USD'?'USD':'EGP')===cur);
+   $('supplierStatementRows').innerHTML=filtered.map(x=>{const d=Number(x.debit||0),c=Number(x.credit||0);bal+=d-c;return `<tr><td>${esc(x.entry_date)}</td><td>${esc(x.description||x.entry_type||'')}</td><td>${x.currency==='USD'?'USD':'EGP'}</td><td>${fmt(d)}</td><td>${fmt(c)}</td><td>${fmt(bal)} ${unit(cur)}</td></tr>`}).join('')||'<tr><td colspan="6">لا توجد حركات بهذه العملة.</td></tr>';
+ };
+ window.sunshinePaySupplier=async function(){
+   if(role!=='admin'){alert('تسجيل دفعات الموردين متاح للمدير فقط');return}
+   const id=Number($('supplierAccountSelect').value),amount=Number($('supplierPayAmount').value),cur=$('supplierPayCurrency').value;
+   if(!id||!Number.isFinite(amount)||amount<=0){$('supplierAccountMsg').textContent='اختر المورد وأدخل مبلغاً صحيحاً.';return}
+   const {error}=await sb.rpc('admin_record_supplier_payment',{p_supplier_id:id,p_amount:amount,p_date:$('supplierPayDate').value,p_description:$('supplierPayDescription').value.trim()||'سند صرف للمورد',p_currency:cur});
+   $('supplierAccountMsg').textContent=error?'تعذر تسجيل السداد: '+error.message:'تم تسجيل السداد وخصمه من رصيد المورد بنفس العملة.';
+   if(!error){$('supplierPayAmount').value='';await sunshineLoadSupplierStatement()}
+ };
+ window.sunshinePrintSupplierStatement=async function(){
+   const id=Number($('supplierAccountSelect').value);if(!id){alert('اختر المورد أولاً');return}
+   await sunshineLoadSupplierStatement();
+   const supplier=rows.find(x=>Number(x.id)===id),cur=$('supplierAccountCurrency').value;
+   const body=$('supplierStatementRows').innerHTML,w=window.open('','_blank');
+   if(!w){alert('اسمح بفتح النوافذ المنبثقة للطباعة');return}
+   w.document.write(`<html dir="rtl" lang="ar"><meta charset="utf-8"><title>كشف حساب مورد</title><style>body{font-family:Arial;padding:24px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:8px;text-align:right}</style><h2>صن شاين للاستيراد والتصدير</h2><h3>كشف حساب المورد: ${esc(supplier?.name)}</h3><p>العملة: ${cur}</p><table><thead><tr><th>التاريخ</th><th>البيان</th><th>العملة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>${body}</tbody></table><script>window.onload=()=>window.print()<\/script></html>`);w.document.close();
+ };
+ const previous=window.openPage;
+ window.openPage=function(id,btn){if(id==='suppliers'){window.sunshineSupplierPage();return}return previous.apply(this,arguments)};
+})();
+</script>

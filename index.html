@@ -3868,7 +3868,7 @@ window.purchaseLoadLedger=async function(){
  const id=Number($p('pLedgerSupplier').value),cur=$p('pPaymentCurrency')?.value||'EGP';
  if($p('pLedgerMsg'))$p('pLedgerMsg').textContent='';
  if(!id){$p('pLedgerRows').innerHTML='<tr><td colspan="6">اختر المورد لعرض كشف الحساب.</td></tr>';$p('pLedgerSummary').textContent='';return}
- const ledgerQuery=sb.from('supplier_ledger').select('id,entry_date,entry_type,debit,credit,description,currency').eq('supplier_id',id);
+ const ledgerQuery=sb.from('supplier_ledger').select('id,entry_date,entry_type,debit,credit,description,currency,financial_transaction_id').eq('supplier_id',id);
  const filteredLedgerQuery=cur==='EGP'?ledgerQuery.or('currency.eq.EGP,currency.is.null'):ledgerQuery.eq('currency','USD');
  const {data,error}=await filteredLedgerQuery.order('entry_date',{ascending:true}).order('id',{ascending:true});
  if(error){$p('pLedgerMsg').textContent='تعذر تحميل كشف الحساب: '+error.message;return}
@@ -6572,11 +6572,15 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
    <div><label>المورد</label><select id="supplierAccountSelect" onchange="sunshineLoadSupplierStatement()"><option value="">اختر المورد</option></select></div>
    <div><label>عرض كشف الحساب</label><select id="supplierAccountCurrency" onchange="sunshineLoadSupplierStatement()"><option value="EGP">جنيه مصري</option><option value="USD">دولار أمريكي</option></select></div></div>
    <div class="finance-stats"><div class="finance-stat"><b>رصيد الجنيه</b><strong id="supplierBalanceEGP">—</strong></div><div class="finance-stat"><b>رصيد الدولار</b><strong id="supplierBalanceUSD">—</strong></div></div>
-   <h4>تسجيل سداد عام للمورد</h4><p class="finance-note">تُخصم الدفعة من إجمالي حساب المورد بالعملة المختارة، دون ربطها بفاتورة محددة أو تحويل بين العملات.</p>
-   <div class="grid"><div><label>عملة السداد</label><select id="supplierPayCurrency"><option value="EGP">جنيه مصري</option><option value="USD">دولار أمريكي</option></select></div><div><label>المبلغ</label><input id="supplierPayAmount" type="number" min="0.01" step="0.01"></div><div><label>التاريخ</label><input id="supplierPayDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div><label>البيان</label><input id="supplierPayDescription" placeholder="سند صرف للمورد"></div></div>
-   <button type="button" onclick="sunshinePaySupplier()">تسجيل دفعة للمورد</button> <button type="button" class="secondary" onclick="sunshinePrintSupplierStatement()">طباعة كشف الحساب</button><p id="supplierAccountMsg" class="msg"></p>
-   <div class="finance-table"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>العملة</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody id="supplierStatementRows"><tr><td colspan="6">اختر المورد.</td></tr></tbody></table></div></div>`;
+   <h4>سند صرف المورد</h4><p class="finance-note">يسجل المبلغ كصرف من الخزينة أو البنك، ويربطه بكشف المورد في حركة واحدة. السندات الجديدة هنا بالجنيه المصري.</p>
+   <div class="grid"><div><label>المبلغ (جنيه)</label><input id="supplierPayAmount" type="number" min="0.01" step="0.01"></div><div><label>التاريخ</label><input id="supplierPayDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div><label>الصرف من</label><select id="supplierPayAccountType" onchange="sunshineToggleSupplierBank('payment')"><option value="cash">الخزينة الرئيسية</option><option value="bank">حساب بنكي</option></select></div><div id="supplierPayBankWrap" class="hidden"><label>الحساب البنكي</label><select id="supplierPayBank"></select></div><div><label>البيان</label><input id="supplierPayDescription" placeholder="سند صرف للمورد"></div></div>
+   <button type="button" onclick="sunshinePaySupplier()">حفظ سند الصرف</button>
+   <hr><h4>سند قبض المورد</h4><p class="finance-note">لتسجيل مبلغ تستلمه الشركة من المورد وإضافته للخزينة أو البنك.</p>
+   <div class="grid"><div><label>المبلغ (جنيه)</label><input id="supplierReceiptAmount" type="number" min="0.01" step="0.01"></div><div><label>التاريخ</label><input id="supplierReceiptDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div><label>يُقبض في</label><select id="supplierReceiptAccountType" onchange="sunshineToggleSupplierBank('receipt')"><option value="cash">الخزينة الرئيسية</option><option value="bank">حساب بنكي</option></select></div><div id="supplierReceiptBankWrap" class="hidden"><label>الحساب البنكي</label><select id="supplierReceiptBank"></select></div><div><label>البيان</label><input id="supplierReceiptDescription" placeholder="سند قبض من المورد"></div></div>
+   <button type="button" onclick="sunshineReceiptSupplier()">حفظ سند القبض</button> <button type="button" class="secondary" onclick="sunshinePrintSupplierStatement()">طباعة كشف الحساب</button><p id="supplierAccountMsg" class="msg"></p>
+   <div class="finance-table"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>العملة</th><th>مدين</th><th>دائن</th><th>الرصيد</th><th>الإجراء</th></tr></thead><tbody id="supplierStatementRows"><tr><td colspan="7">اختر المورد.</td></tr></tbody></table></div></div>`;
    await sunshineLoadSupplierList();
+   await sunshineLoadSupplierBanks();
  };
  window.sunshineLoadSupplierList=async function(){
    const {data,error}=await sb.from('suppliers').select('id,name,phone,address').order('name');
@@ -6599,15 +6603,54 @@ window.adminEditLedgerAmount = async function(tableName, rowId) {
    all.forEach(x=>{const c=x.currency==='USD'?'USD':'EGP';balances[c]+=Number(x.debit||0)-Number(x.credit||0)});
    $('supplierBalanceEGP').textContent=fmt(balances.EGP)+' ج.م';$('supplierBalanceUSD').textContent=fmt(balances.USD)+' USD';
    let bal=0;const filtered=all.filter(x=>(x.currency==='USD'?'USD':'EGP')===cur);
-   $('supplierStatementRows').innerHTML=filtered.map(x=>{const d=Number(x.debit||0),c=Number(x.credit||0);bal+=d-c;return `<tr><td>${esc(x.entry_date)}</td><td>${esc(x.description||x.entry_type||'')}</td><td>${x.currency==='USD'?'USD':'EGP'}</td><td>${fmt(d)}</td><td>${fmt(c)}</td><td>${fmt(bal)} ${unit(cur)}</td></tr>`}).join('')||'<tr><td colspan="6">لا توجد حركات بهذه العملة.</td></tr>';
+   $('supplierStatementRows').innerHTML=filtered.map(x=>{const d=Number(x.debit||0),c=Number(x.credit||0);bal+=d-c;const canManage=role==='admin'&&['payment','receipt'].includes(String(x.entry_type||'').toLowerCase());const action=canManage?`<button type="button" class="secondary" onclick="sunshineEditSupplierVoucher(${Number(x.id)})">تعديل</button> <button type="button" class="danger" onclick="sunshineDeleteSupplierVoucher(${Number(x.id)})">مسح</button>`:'—';return `<tr><td>${esc(x.entry_date)}</td><td>${esc(x.description||x.entry_type||'')}</td><td>${x.currency==='USD'?'USD':'EGP'}</td><td>${fmt(d)}</td><td>${fmt(c)}</td><td>${fmt(bal)} ${unit(cur)}</td><td>${action}</td></tr>`}).join('')||'<tr><td colspan="7">لا توجد حركات بهذه العملة.</td></tr>';
  };
+ window.sunshineLoadSupplierBanks=async function(){
+   const {data,error}=await sb.from('bank_accounts').select('id,bank_name,account_name,is_active').eq('is_active',true).order('bank_name');
+   if(error){$('supplierAccountMsg').textContent='تعذر تحميل الحسابات البنكية: '+error.message;return}
+   const options=(data||[]).map(b=>`<option value="${b.id}">${esc(b.bank_name)}${b.account_name?' — '+esc(b.account_name):''}</option>`).join('');
+   ['supplierPayBank','supplierReceiptBank'].forEach(id=>{const el=$(id);if(el)el.innerHTML=options||'<option value="">لا توجد حسابات بنكية نشطة</option>'});
+ };
+ window.sunshineToggleSupplierBank=function(kind){const type=$(kind==='payment'?'supplierPayAccountType':'supplierReceiptAccountType').value;$(kind==='payment'?'supplierPayBankWrap':'supplierReceiptBankWrap').classList.toggle('hidden',type!=='bank')};
  window.sunshinePaySupplier=async function(){
-   if(role!=='admin'){alert('تسجيل دفعات الموردين متاح للمدير فقط');return}
-   const id=Number($('supplierAccountSelect').value),amount=Number($('supplierPayAmount').value),cur=$('supplierPayCurrency').value;
-   if(!id||!Number.isFinite(amount)||amount<=0){$('supplierAccountMsg').textContent='اختر المورد وأدخل مبلغاً صحيحاً.';return}
-   const {error}=await sb.rpc('admin_record_supplier_payment',{p_supplier_id:id,p_amount:amount,p_date:$('supplierPayDate').value,p_description:$('supplierPayDescription').value.trim()||'سند صرف للمورد',p_currency:cur});
-   $('supplierAccountMsg').textContent=error?'تعذر تسجيل السداد: '+error.message:'تم تسجيل السداد وخصمه من رصيد المورد بنفس العملة.';
+   if(role!=='admin'){alert('تسجيل سند صرف المورد متاح للمدير فقط');return}
+   const supplier=Number($('supplierAccountSelect').value),amount=Number($('supplierPayAmount').value),accountType=$('supplierPayAccountType').value,accountId=accountType==='bank'?Number($('supplierPayBank').value):null;
+   if(!supplier||!Number.isFinite(amount)||amount<=0){$('supplierAccountMsg').textContent='اختر المورد وأدخل مبلغاً صحيحاً.';return}
+   if(accountType==='bank'&&!accountId){$('supplierAccountMsg').textContent='اختر الحساب البنكي.';return}
+   const {error}=await sb.rpc('admin_supplier_payment_v2',{p_supplier_id:supplier,p_amount:amount,p_date:$('supplierPayDate').value,p_description:$('supplierPayDescription').value.trim()||'سند صرف للمورد',p_account_type:accountType,p_account_id:accountId});
+   $('supplierAccountMsg').textContent=error?'تعذر تسجيل سند الصرف: '+error.message:'تم تسجيل سند الصرف وربطه بكشف المورد والحساب المالي.';
    if(!error){$('supplierPayAmount').value='';await sunshineLoadSupplierStatement()}
+ };
+ window.sunshineReceiptSupplier=async function(){
+   if(role!=='admin'){alert('تسجيل سند قبض المورد متاح للمدير فقط');return}
+   const supplier=Number($('supplierAccountSelect').value),amount=Number($('supplierReceiptAmount').value),accountType=$('supplierReceiptAccountType').value,accountId=accountType==='bank'?Number($('supplierReceiptBank').value):null;
+   if(!supplier||!Number.isFinite(amount)||amount<=0){$('supplierAccountMsg').textContent='اختر المورد وأدخل مبلغاً صحيحاً.';return}
+   if(accountType==='bank'&&!accountId){$('supplierAccountMsg').textContent='اختر الحساب البنكي.';return}
+   const {error}=await sb.rpc('admin_supplier_receipt_v2',{p_supplier_id:supplier,p_amount:amount,p_date:$('supplierReceiptDate').value,p_description:$('supplierReceiptDescription').value.trim()||'سند قبض من المورد',p_account_type:accountType,p_account_id:accountId});
+   $('supplierAccountMsg').textContent=error?'تعذر تسجيل سند القبض: '+error.message:'تم تسجيل سند القبض وربطه بكشف المورد والحساب المالي.';
+   if(!error){$('supplierReceiptAmount').value='';await sunshineLoadSupplierStatement()}
+ };
+ window.sunshineEditSupplierVoucher=async function(id){
+   if(role!=='admin'){alert('التعديل متاح للمدير فقط');return}
+   const {data,error}=await sb.from('supplier_ledger').select('id,entry_type,debit,credit,entry_date,description,currency,financial_transaction_id').eq('id',id).single();
+   if(error){alert('تعذر تحميل السند: '+error.message);return}
+   if(data.currency!=='EGP'||!data.financial_transaction_id){alert('هذا سند قديم غير مربوط بحركة خزينة أو بنك. لا يمكن تعديله آلياً حفاظاً على الأرصدة.');return}
+   const amount=Number(data.debit||data.credit||0),newAmount=prompt('أدخل المبلغ الجديد بالجنيه:',String(amount));if(newAmount===null)return;
+   const value=Number(newAmount);if(!Number.isFinite(value)||value<=0){alert('المبلغ غير صحيح.');return}
+   const date=prompt('تاريخ السند (YYYY-MM-DD):',data.entry_date);if(date===null)return;
+   const description=prompt('البيان:',data.description||'');if(description===null)return;
+   const {data:tx,error:txError}=await sb.from('account_transactions').select('account_type,account_id').eq('id',data.financial_transaction_id).single();
+   if(txError){alert('تعذر قراءة الحساب المرتبط بالسند: '+txError.message);return}
+   const {error:saveError}=await sb.rpc('admin_edit_supplier_voucher_v2',{p_ledger_id:id,p_amount:value,p_date:date,p_description:description,p_account_type:tx.account_type,p_account_id:tx.account_id});
+   if(saveError){alert('تعذر تعديل السند: '+saveError.message);return}
+   $('supplierAccountMsg').textContent='تم تعديل السند وتحديث الحركة المالية.';await sunshineLoadSupplierStatement();
+ };
+ window.sunshineDeleteSupplierVoucher=async function(id){
+   if(role!=='admin'){alert('المسح متاح للمدير فقط');return}
+   if(!confirm('هل تريد مسح هذا السند؟ سيتم حذف الحركة المرتبطة به من الخزينة أو البنك أيضاً.'))return;
+   const {error}=await sb.rpc('admin_delete_supplier_voucher_v2',{p_ledger_id:id});
+   if(error){alert('تعذر مسح السند: '+error.message);return}
+   $('supplierAccountMsg').textContent='تم مسح السند والحركة المالية المرتبطة به.';await sunshineLoadSupplierStatement();
  };
  window.sunshinePrintSupplierStatement=async function(){
    const id=Number($('supplierAccountSelect').value);if(!id){alert('اختر المورد أولاً');return}
